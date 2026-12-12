@@ -23,6 +23,11 @@ interface AdminTableProps<T> {
   rowClassName?: (row: T) => string;
   // Filas por página. Por debajo de este número no se muestra la paginación.
   pageSize?: number;
+  // Al cambiar, se vuelve a la página 1. El padre pasa aquí su búsqueda y
+  // filtros, para que un filtro nuevo no deje al usuario en una página
+  // intermedia del resultado. Borrar una fila no lo cambia: se conserva la
+  // página.
+  resetPageKey?: string;
 }
 
 const ALIGN_CLASS: Record<NonNullable<ColumnDef<unknown>["align"]>, string> = {
@@ -42,8 +47,16 @@ export default function AdminTable<T>({
   emptyMessage,
   rowClassName,
   pageSize = 30,
+  resetPageKey = "",
 }: AdminTableProps<T>) {
   const [page, setPage] = useState(1);
+  // Ajuste de estado durante el render (patrón de la doc de React) en vez de
+  // un efecto: así no se pinta ni un frame con la página antigua.
+  const [lastResetKey, setLastResetKey] = useState(resetPageKey);
+  if (resetPageKey !== lastResetKey) {
+    setLastResetKey(resetPageKey);
+    setPage(1);
+  }
 
   // Paginación: currentPage se acota por si la lista (ya filtrada por el
   // componente padre) se reduce por debajo de la página activa.

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import AdminTable from "../../components/AdminTable";
 import { DeleteButton, EditLink, RowActions } from "../../components/RowActions";
+import StaffSearchBar from "../../components/StaffSearchBar";
 import { useConfirmDelete } from "@/components/ui/useConfirmDelete";
+import { matchesSearch } from "@/lib/searchText";
 import { deleteCromoAction } from "../actions";
 
 interface CromoRow {
@@ -16,6 +18,7 @@ interface CromoRow {
 
 export default function CromoAdminList({ cromos: initial }: { cromos: CromoRow[] }) {
   const [cromos, setCromos] = useState<CromoRow[]>(initial);
+  const [query, setQuery] = useState("");
 
   const { openDelete, dialog } = useConfirmDelete<number>({
     itemLabel: "cromo",
@@ -23,10 +26,18 @@ export default function CromoAdminList({ cromos: initial }: { cromos: CromoRow[]
     onSuccess: (id) => setCromos((prev) => prev.filter((c) => c.id !== id)),
   });
 
+  const visible = cromos.filter((c) => matchesSearch(query, [c.name]));
+
   return (
-    <>
+    <div className="flex flex-col gap-3">
+      <StaffSearchBar
+        value={query}
+        onChange={setQuery}
+        placeholder="Buscar cromo por nombre…"
+      />
       <AdminTable<CromoRow>
-        rows={cromos}
+        rows={visible}
+        resetPageKey={query}
         getRowKey={(c) => c.id}
         columns={[
           { header: "Nombre", cell: (c) => c.name },
@@ -50,9 +61,13 @@ export default function CromoAdminList({ cromos: initial }: { cromos: CromoRow[]
             <DeleteButton onClick={() => openDelete(c.id)} label="Eliminar cromo" />
           </RowActions>
         )}
-        emptyMessage="No hay cromos."
+        emptyMessage={
+          query.trim() && cromos.length > 0
+            ? "Ningún cromo coincide con la búsqueda."
+            : "No hay cromos."
+        }
       />
       {dialog}
-    </>
+    </div>
   );
 }

@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { IdCard, Power, PowerOff, Shield, Leaf, Sun } from "lucide-react";
 import AdminTable, { type ColumnDef } from "../../components/AdminTable";
 import { RowActions } from "../../components/RowActions";
+import StaffSearchBar from "../../components/StaffSearchBar";
+import { matchesSearch } from "@/lib/searchText";
 import {
   updateUserCredentialsAction,
   setUserActiveAction,
@@ -31,13 +33,16 @@ function applyFilters(
   status: StatusFilter,
   loukou: boolean,
   garden: boolean,
+  query: string,
 ): UserRow[] {
   return rows.filter((r) => {
     if (status === "active" && !r.is_active) return false;
     if (status === "inactive" && r.is_active) return false;
     if (loukou && !r.is_loukou) return false;
     if (garden && !r.is_garden_manager) return false;
-    return true;
+    // Nombre, usuario y correo. El usuario lleva su «@», como en la tabla,
+    // para que «@pepe» también lo encuentre.
+    return matchesSearch(query, [r.name, `@${r.username}`, r.email]);
   });
 }
 
@@ -318,6 +323,7 @@ export default function UsersAdminList({
   isSuperuser: boolean;
 }) {
   const [rows, setRows] = useState<UserRow[]>(initial);
+  const [query, setQuery] = useState("");
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [filterLoukou, setFilterLoukou] = useState(false);
@@ -334,7 +340,15 @@ export default function UsersAdminList({
   const toggleStatus = (s: StatusFilter) =>
     setStatusFilter((prev) => (prev === s ? "all" : s));
 
-  const visible = applyFilters(rows, statusFilter, filterLoukou, filterGarden);
+  const visible = applyFilters(
+    rows,
+    statusFilter,
+    filterLoukou,
+    filterGarden,
+    query,
+  );
+  // Cualquier cambio de búsqueda o de chip vuelve a la página 1.
+  const filtersKey = [query, statusFilter, filterLoukou, filterGarden].join("|");
 
   const columns: ColumnDef<UserRow>[] = [
     { header: "Nombre", cell: (r) => r.name },
@@ -350,31 +364,41 @@ export default function UsersAdminList({
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <FilterChip
-          label="Activos"
-          active={statusFilter === "active"}
-          onClick={() => toggleStatus("active")}
-        />
-        <FilterChip
-          label="Inactivos"
-          active={statusFilter === "inactive"}
-          onClick={() => toggleStatus("inactive")}
-        />
-        <FilterChip
-          label="Loukou"
-          active={filterLoukou}
-          onClick={() => setFilterLoukou((v) => !v)}
-        />
-        <FilterChip
-          label="Admin Huerto"
-          active={filterGarden}
-          onClick={() => setFilterGarden((v) => !v)}
+      {/* Chips a la izquierda y búsqueda a la derecha; en móvil la barra
+          baja a su propia línea a todo el ancho. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <FilterChip
+            label="Activos"
+            active={statusFilter === "active"}
+            onClick={() => toggleStatus("active")}
+          />
+          <FilterChip
+            label="Inactivos"
+            active={statusFilter === "inactive"}
+            onClick={() => toggleStatus("inactive")}
+          />
+          <FilterChip
+            label="Loukou"
+            active={filterLoukou}
+            onClick={() => setFilterLoukou((v) => !v)}
+          />
+          <FilterChip
+            label="Admin Huerto"
+            active={filterGarden}
+            onClick={() => setFilterGarden((v) => !v)}
+          />
+        </div>
+        <StaffSearchBar
+          value={query}
+          onChange={setQuery}
+          placeholder="Buscar por nombre, usuario o correo…"
         />
       </div>
 
       <AdminTable<UserRow>
         rows={visible}
+        resetPageKey={filtersKey}
         getRowKey={(r) => r.user_id}
         columns={columns}
         rowClassName={(r) =>
@@ -412,7 +436,7 @@ export default function UsersAdminList({
             </button>
           </RowActions>
         )}
-        emptyMessage="No hay usuarios con los filtros seleccionados."
+        emptyMessage="Ningún usuario coincide con la búsqueda o los filtros."
       />
 
       {credUser && (
