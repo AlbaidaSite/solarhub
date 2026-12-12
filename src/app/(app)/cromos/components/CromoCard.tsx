@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { Film } from "lucide-react";
 import { getStorageUrl } from "@/lib/supabase/storage";
+import {
+  HOVER_POINTER_QUERY,
+  REDUCED_MOTION_QUERY,
+  useMediaQuery,
+} from "@/hooks/useMediaQuery";
 import type { CromoOwnershipState } from "@/types/cromo";
+import { shouldPlayAnimation } from "../lib/animation";
+import { useCromoAnimation } from "../hooks/useCromoAnimation";
 
 const LOCKED_URL = getStorageUrl("cromos/locked.webp");
 
@@ -15,8 +23,12 @@ interface CromoCardProps {
     ownershipState: CromoOwnershipState;
     isImageLocked: boolean;
     how_to: string | null;
+    /** Versión ligera del anverso para el hover; null si el cromo es estático. */
+    front_video_album?: string | null;
   };
   onClick?: () => void;
+  /** Hay un detalle abierto encima: la tarjeta no se anima. */
+  isModalOpen?: boolean;
 }
 
 interface VanillaTiltNode extends HTMLButtonElement {
@@ -26,8 +38,42 @@ interface VanillaTiltNode extends HTMLButtonElement {
 const GENERIC_BLUR_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAQAAAAlAOY/AAAAFklEQVR42mNk+M9Qz8DAwMjA8B8AB44C/4gtoeMAAAAASUVORK5CYII=";
 
-export default function CromoCard({ cromo, onClick }: CromoCardProps) {
+export default function CromoCard({ cromo, onClick, isModalOpen = false }: CromoCardProps) {
   const tiltRef = useRef<VanillaTiltNode>(null);
+
+  // ── Animación al pasar el ratón ────────────────────────────────────────────
+  // Quieta con su póster y el icono Film; con ratón se anima mientras está
+  // encima y al salir vuelve al póster. El <video> no existe hasta el
+  // primer hover, así que mientras tanto no se descarga nada.
+  const prefersReducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+  const canHover = useMediaQuery(HOVER_POINTER_QUERY);
+  const [isHovered, setIsHovered] = useState(false);
+  const [hasHovered, setHasHovered] = useState(false);
+
+  const videoSrc = cromo.isImageLocked ? null : (cromo.front_video_album ?? null);
+  const hasVideo = videoSrc !== null;
+  const hoverAnimates = hasVideo && canHover && !prefersReducedMotion;
+  const shouldPlay = shouldPlayAnimation({
+    context: "album",
+    hasVideo,
+    prefersReducedMotion,
+    isHovered,
+    canHover,
+    isModalOpen,
+    isFaceVisible: true,
+    userPaused: false,
+  });
+  const { videoRef, isPlaying } = useCromoAnimation(shouldPlay, { resetOnStop: true });
+
+  const handlePointerEnter = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    setIsHovered(true);
+    if (hoverAnimates) setHasHovered(true);
+  };
+  const handlePointerLeave = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    setIsHovered(false);
+  };
 
   useEffect(() => {
     if (!tiltRef.current) return;
@@ -71,6 +117,8 @@ export default function CromoCard({ cromo, onClick }: CromoCardProps) {
       ref={tiltRef}
       type="button"
       onClick={onClick}
+      onPointerEnter={hasVideo ? handlePointerEnter : undefined}
+      onPointerLeave={hasVideo ? handlePointerLeave : undefined}
       aria-label={cromo.name}
       className="group will-change-transform rounded-xl block w-full p-0 text-left cursor-pointer bg-transparent border-0"
     >
@@ -86,6 +134,36 @@ export default function CromoCard({ cromo, onClick }: CromoCardProps) {
           draggable={!isProtected}
           onContextMenu={isProtected ? (e) => e.preventDefault() : undefined}
         />
+
+        {hasVideo && hoverAnimates && hasHovered && (
+          <video
+            ref={videoRef}
+            src={videoSrc}
+            muted
+            loop
+            playsInline
+            preload="auto"
+            aria-hidden
+            tabIndex={-1}
+            draggable={!isProtected}
+            onContextMenu={isProtected ? (e) => e.preventDefault() : undefined}
+            className={`absolute inset-0 w-full h-full object-cover scale-[1.1] pointer-events-none transition-opacity duration-200 ${
+              shouldPlay && isPlaying ? "opacity-100" : "opacity-0"
+            }${isGrayscale ? " grayscale" : ""}`}
+          />
+        )}
+
+        {hasVideo && (
+          <span
+            aria-hidden
+            data-testid="cromo-film-icon"
+            className={`pointer-events-none absolute top-2 right-2 rounded-full bg-black/60 p-1 text-white/90 transition-opacity duration-200 ${
+              shouldPlay ? "opacity-0" : "opacity-100"
+            }`}
+          >
+            <Film size={14} />
+          </span>
+        )}
 
         {showHowToOverlay && (
           <div className="absolute inset-0 flex items-center justify-center p-3">

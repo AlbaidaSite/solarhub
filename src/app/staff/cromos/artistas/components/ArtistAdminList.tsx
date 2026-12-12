@@ -8,7 +8,9 @@ import {
   EditLink,
   RowActions,
 } from "../../../components/RowActions";
+import StaffSearchBar from "../../../components/StaffSearchBar";
 import { useConfirmDelete } from "@/components/ui/useConfirmDelete";
+import { matchesSearch } from "@/lib/searchText";
 import { deleteArtistAction } from "../actions";
 
 interface ArtistRow {
@@ -23,6 +25,7 @@ export default function ArtistAdminList({
   artists: ArtistRow[];
 }) {
   const [artists, setArtists] = useState<ArtistRow[]>(initial);
+  const [query, setQuery] = useState("");
 
   const { openDelete, dialog } = useConfirmDelete<number>({
     itemLabel: "artista",
@@ -30,10 +33,18 @@ export default function ArtistAdminList({
     onSuccess: (id) => setArtists((prev) => prev.filter((a) => a.id !== id)),
   });
 
+  const visible = artists.filter((a) => matchesSearch(query, [a.name]));
+
   return (
-    <>
+    <div className="flex flex-col gap-3">
+      <StaffSearchBar
+        value={query}
+        onChange={setQuery}
+        placeholder="Buscar artista por nombre…"
+      />
       <AdminTable<ArtistRow>
-        rows={artists}
+        rows={visible}
+        resetPageKey={query}
         getRowKey={(a) => a.id}
         columns={[
           { header: "Nombre", cell: (a) => a.name },
@@ -67,9 +78,13 @@ export default function ArtistAdminList({
             />
           </RowActions>
         )}
-        emptyMessage="No hay artistas."
+        emptyMessage={
+          query.trim() && artists.length > 0
+            ? "Ningún artista coincide con la búsqueda."
+            : "No hay artistas."
+        }
       />
       {dialog}
-    </>
+    </div>
   );
 }

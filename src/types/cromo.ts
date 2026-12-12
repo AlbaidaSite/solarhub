@@ -52,7 +52,10 @@ export type CromoOwnershipState = 'owned' | 'formerly_owned' | 'never_owned';
 export interface CromoDetail {
   id: number;
   name: string;
+  // Siempre presente: ordena el álbum aunque el cromo no lo muestre.
   number: number;
+  // cromo_labels.is_numberless: true → la UI de usuario no muestra `number`.
+  is_numberless: boolean;
   variant: number;
   description: string | null;
   copies: number;
@@ -61,9 +64,20 @@ export interface CromoDetail {
   front_img: string;       // URL resuelta (full)
   front_thumb: string;     // URL resuelta (thumbnail ~400px)
   back_img: string;        // URL resuelta (full)
+  // Vídeos de un cromo animado (CDN de Bunny). null si el cromo es estático,
+  // está bloqueado (has_owners = false, sin excepción por rol) o el entorno
+  // no tiene la biblioteca de cromos configurada.
+  front_video: string | null;        // anverso, detalle (original)
+  front_video_album: string | null;  // anverso, hover del álbum (versión ligera)
+  back_video: string | null;         // dorso, detalle (original)
   ownershipState: CromoOwnershipState;
   // true cuando has_owners=false: muestra locked.webp en lugar de la imagen real
   isImageLocked: boolean;
+  // true si el usuario solo ve este cromo por ser superusuario: un
+  // hide_til_registered que no ha registrado o un for_loukou sin ser loukou.
+  // La búsqueda por artista lo deja fuera. Para los demás usuarios siempre es
+  // false: a ellos esos cromos ni les llegan.
+  superuserOnly: boolean;
   // Fecha de la primera vez que el usuario obtuvo este cromo (null si nunca lo ha tenido)
   firstAcquiredAt: string | null;
   // Uniques que el usuario logueado posee actualmente de este cromo.
@@ -71,7 +85,7 @@ export interface CromoDetail {
   userOwnedUniques: OwnedUnique[];
   rarity: { id: number; name: string; icon_path: string } | null;
   category: { id: number; name: string; icon_path: string; order_number: number } | null;
-  artists: Array<{ name: string; url: string | null }>;
+  artists: Array<{ id: number; name: string; url: string | null }>;
 }
 
 export interface User {

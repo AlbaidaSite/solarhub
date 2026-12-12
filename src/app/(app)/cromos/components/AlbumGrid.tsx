@@ -3,9 +3,13 @@
 import { useMemo, useState } from "react";
 import { Eye, EyeClosed } from "lucide-react";
 import AlbumFilters from "./AlbumFilters";
+import AlbumSearchBar from "./AlbumSearchBar";
+import type { SearchMode } from "./AlbumSearchBar";
 import CromoCard from "./CromoCard";
 import CromoModal from "./CromoModal";
 import Pagination from "@/components/ui/Pagination";
+import { buildArtistOptions, matchesArtist } from "../lib/artists";
+import type { ArtistOption } from "../lib/artists";
 import { compareCromos } from "../lib/sort";
 import type { Category, CromoDetail, Rarity, SortBy } from "@/types/cromo";
 
@@ -32,16 +36,29 @@ export default function AlbumGrid({ cromos, categories, rarities, isSuperuser }:
   const [selectedRarityId, setSelectedRarityId] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState<SortBy>("number");
   const [searchQuery, setSearchQuery] = useState("");
+  // En modo «artist» el texto de la barra filtra el desplegable de artistas,
+  // no los cromos. Elegir uno fija selectedArtistId.
+  const [searchMode, setSearchMode] = useState<SearchMode>("name");
+  const [selectedArtistId, setSelectedArtistId] = useState<number | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   // showSuperAll: solo accesible para superusuarios — muestra todo a color
   const [showSuperAll, setShowSuperAll] = useState(false);
   const [page, setPage] = useState(1);
 
+  const artistOptions = useMemo(() => buildArtistOptions(cromos), [cromos]);
+
   const visibleCromos = useMemo(() => {
-    const normalizedQuery = normalize(searchQuery.trim());
+    const normalizedQuery = searchMode === "name" ? normalize(searchQuery.trim()) : "";
     const filtered = cromos.filter((c) => {
-      if (!showAll && !showSuperAll && c.ownershipState === "never_owned") return false;
+      if (selectedArtistId !== null) {
+        // Con un artista elegido salen todos sus cromos, como con el ojo:
+        // los que no se tienen, en gris, y los bloqueados, bloqueados.
+        // Los ocultos por visibilidad no salen (ver matchesArtist).
+        if (!matchesArtist(c, selectedArtistId)) return false;
+      } else if (!showAll && !showSuperAll && c.ownershipState === "never_owned") {
+        return false;
+      }
       if (selectedCategoryId !== null && c.category?.id !== selectedCategoryId) return false;
       if (selectedRarityId !== null && c.rarity?.id !== selectedRarityId) return false;
       if (normalizedQuery && !normalize(c.name).includes(normalizedQuery)) return false;
@@ -50,13 +67,24 @@ export default function AlbumGrid({ cromos, categories, rarities, isSuperuser }:
 
     const effectiveSort: SortBy = selectedRarityId !== null ? "rarity_asc" : sortBy;
     return filtered.sort((a, b) => compareCromos(a, b, effectiveSort));
-  }, [cromos, selectedCategoryId, selectedRarityId, sortBy, searchQuery, showAll, showSuperAll]);
+  }, [cromos, selectedCategoryId, selectedRarityId, sortBy, searchQuery, searchMode, selectedArtistId, showAll, showSuperAll]);
 
   // Cualquier cambio de filtro reinicia la paginación a la primera página.
   const handleCategoryChange = (id: number | null) => { setSelectedCategoryId(id); setSelectedIndex(null); setPage(1); };
   const handleRarityChange   = (id: number | null) => { setSelectedRarityId(id);   setSelectedIndex(null); setPage(1); };
   const handleSortChange     = (sort: SortBy)       => { setSortBy(sort);           setSelectedIndex(null); setPage(1); };
-  const handleSearchChange   = (query: string)      => { setSearchQuery(query);     setSelectedIndex(null); setPage(1); };
+  // Editar el texto suelta el artista elegido: el texto ya no es su nombre.
+  const handleSearchChange   = (query: string)      => { setSearchQuery(query); setSelectedArtistId(null); setSelectedIndex(null); setPage(1); };
+  const handleArtistSelect   = (artist: ArtistOption) => { setSelectedArtistId(artist.id); setSearchQuery(artist.name); setSelectedIndex(null); setPage(1); };
+  // Cambiar de modo vacía la barra y quita el artista, para que ningún
+  // filtro quede activo sin verse.
+  const handleSearchModeToggle = () => {
+    setSearchMode((m) => (m === "name" ? "artist" : "name"));
+    setSearchQuery("");
+    setSelectedArtistId(null);
+    setSelectedIndex(null);
+    setPage(1);
+  };
   const handleShowAllToggle  = ()                   => { setShowAll((s) => !s);     setSelectedIndex(null); setPage(1); };
   const handleSuperAllToggle = ()                   => { setShowSuperAll((s) => !s); setSelectedIndex(null); setPage(1); };
 
@@ -116,8 +144,17 @@ export default function AlbumGrid({ cromos, categories, rarities, isSuperuser }:
         onRarityChange={handleRarityChange}
         sortBy={sortBy}
         onSortChange={handleSortChange}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearchChange}
+        searchBar={
+          <AlbumSearchBar
+            mode={searchMode}
+            onModeToggle={handleSearchModeToggle}
+            query={searchQuery}
+            onQueryChange={handleSearchChange}
+            artists={artistOptions}
+            selectedArtistId={selectedArtistId}
+            onArtistSelect={handleArtistSelect}
+          />
+        }
         isModalOpen={selected !== null}
         showAll={showAll}
         onShowAllToggle={handleShowAllToggle}
@@ -126,7 +163,7 @@ export default function AlbumGrid({ cromos, categories, rarities, isSuperuser }:
         onShowSuperAllToggle={handleSuperAllToggle}
       />
 
-      {visibleCromos.length === 0 && !showAll && !showSuperAll ? (
+      {visibleCromos.length === 0 && !showAll && !showSuperAll && selectedArtistId === null ? (
         <p className="text-chip text-center text-zinc-200 px-6 py-4 my-16 max-w-md mx-auto leading-relaxed">
           Ahora mismo no tienes ningún cromo con estas características, registra alguno pulsando el botón con círculos de arriba a la derecha o mira cómo conseguirlos pulsando el botón{" "}
           <Eye size={14} className="inline-block align-middle" />{" "}
@@ -140,6 +177,7 @@ export default function AlbumGrid({ cromos, categories, rarities, isSuperuser }:
                 key={`${cromo.number}-${cromo.variant}`}
                 cromo={display(cromo)}
                 onClick={() => setSelectedIndex(pageStart + i)}
+                isModalOpen={selected !== null}
               />
             ))}
           </div>

@@ -340,3 +340,22 @@ describe("EventDetailModal · interés en eventos pasados", () => {
     expect(screen.getByRole("button", { name: "Mostrar interés" })).toBeInTheDocument();
   });
 });
+
+describe("EventDetailModal · carrusel de fotos", () => {
+  it("al pasar a otro evento vuelve a la portada", async () => {
+    const otherOccurrence: EventOccurrence = {
+      ...baseOccurrence,
+      id: 3,
+      title: "Concierto",
+      imageUrl: "https://cdn.test/event-3.webp",
+    };
+    vi.mocked(getEventExtraPhotosAction).mockResolvedValueOnce(["https://cdn.test/extra-1.webp"]);
+    const { rerender } = render(<EventDetailModal occurrence={baseOccurrence} onClose={vi.fn()} />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Ver foto 2" }));
+    expect(screen.getByAltText("Fiesta de verano")).toHaveAttribute("src", "https://cdn.test/extra-1.webp");
+
+    rerender(<EventDetailModal occurrence={otherOccurrence} onClose={vi.fn()} />);
+    expect(screen.getByAltText("Concierto")).toHaveAttribute("src", "https://cdn.test/event-3.webp");
+  });
+});

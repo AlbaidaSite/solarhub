@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Eye, EyeClosed, Filter, Search, X } from "lucide-react";
+import { useCallback, useState } from "react";
+import type { ReactNode } from "react";
+import { Eye, EyeClosed, Filter, X } from "lucide-react";
 import AuroraField from "@/components/ui/AuroraField";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { getStorageUrl } from "@/lib/supabase/storage";
@@ -19,8 +20,8 @@ interface AlbumFiltersProps {
   onRarityChange: (id: number | null) => void;
   sortBy: SortBy;
   onSortChange: (sort: SortBy) => void;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
+  // Barra de búsqueda (AlbumSearchBar): se pinta en escritorio y en el panel móvil.
+  searchBar: ReactNode;
   isModalOpen: boolean;
   showAll: boolean;
   onShowAllToggle: () => void;
@@ -40,8 +41,7 @@ export default function AlbumFilters({
   onRarityChange,
   sortBy,
   onSortChange,
-  searchQuery,
-  onSearchChange,
+  searchBar,
   isModalOpen,
   showAll,
   onShowAllToggle,
@@ -53,8 +53,11 @@ export default function AlbumFilters({
   const isVisible = useScrollDirection(scrollEl);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-  useEffect(() => {
-    setScrollEl(document.querySelector("main"));
+  // El scroll es el del <main> del layout que contiene la barra móvil. Se
+  // toma al montarla con un ref estable: un efecto que hiciera setState
+  // provocaría un render en cascada (react-hooks/set-state-in-effect).
+  const attachMobileBar = useCallback((node: HTMLDivElement | null) => {
+    if (node) setScrollEl(node.closest("main"));
   }, []);
 
   const categoryButtons = (
@@ -130,23 +133,15 @@ export default function AlbumFilters({
             {rarityButtons}
           </div>
 
-          <div className="w-44 shrink-0">
-            <AuroraField
-              size="sm"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar"
-              aria-label="Buscar"
-              icon={<Search size={16} strokeWidth={2.5} />}
-              iconPosition="left"
-            />
+          <div className="w-52 shrink-0">
+            {searchBar}
           </div>
         </div>
       </div>
 
       {/* Mobile (< nav 650px): embudo + botones apilados arriba-izquierda */}
       <div
+        ref={attachMobileBar}
         className={`nav:hidden fixed top-0 left-0 z-50 pointer-events-none transition-transform duration-300 ${
           isVisible && !isModalOpen ? "translate-y-0" : "-translate-y-full"
         }`}
@@ -232,16 +227,7 @@ export default function AlbumFilters({
               <option value="name_desc">Nombre descendente</option>
             </AuroraField>
 
-            <AuroraField
-              size="sm"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar"
-              aria-label="Buscar"
-              icon={<Search size={16} strokeWidth={2.5} />}
-              iconPosition="left"
-            />
+            {searchBar}
           </div>
         </div>
       </div>

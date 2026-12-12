@@ -172,8 +172,16 @@ export default function EventDetailModal({
       });
   }, [occurrence.id]);
 
-  useEffect(() => {
+  // Otro evento: el carrusel vuelve a la portada. Se ajusta en el render al
+  // ver un id nuevo, no en el efecto de abajo, que provocaría un render
+  // extra en cascada.
+  const [photosFor, setPhotosFor] = useState(occurrence.id);
+  if (photosFor !== occurrence.id) {
+    setPhotosFor(occurrence.id);
     setActivePhotoIdx(0);
+  }
+
+  useEffect(() => {
     latestPhotosRequestIdRef.current = occurrence.id;
     getEventExtraPhotosAction(occurrence.id)
       .then((rows) => {

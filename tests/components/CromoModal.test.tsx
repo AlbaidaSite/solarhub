@@ -13,7 +13,7 @@
 // que blinda el contrato.
 
 import "@testing-library/jest-dom/vitest";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, createEvent, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -30,6 +30,7 @@ vi.mock("next/image", () => ({
       onContextMenu?: (e: React.MouseEvent) => void;
     };
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={src}
         alt={alt}
@@ -59,6 +60,7 @@ const baseCromo: CromoDetail = {
   id: 1,
   name: "Test Cromo",
   number: 1,
+  is_numberless: false,
   variant: 0,
   description: null,
   copies: 1,
@@ -66,11 +68,15 @@ const baseCromo: CromoDetail = {
   how_to_extended: null,
   ownershipState: "owned",
   isImageLocked: false,
+  superuserOnly: false,
   firstAcquiredAt: null,
   userOwnedUniques: [{ uniqueId: 1, copyNumber: 1, inTrade: false }],
   front_img: "front.webp",
   front_thumb: "front-thumb.webp",
   back_img: "back.webp",
+  front_video: null,
+  front_video_album: null,
+  back_video: null,
   rarity: null,
   category: null,
   artists: [],
@@ -171,6 +177,27 @@ describe("CromoModal · trade panel via portal (fix del backdrop-filter)", () =>
   });
 });
 
+describe("CromoModal · número del cromo (is_numberless)", () => {
+  // Número distinto de los botones de copia (#1) para no confundirlos.
+  const rarity = { id: 2, name: "Rara", icon_path: "rara.webp" };
+
+  it("cromo con número: muestra #número", () => {
+    render(<CromoModal cromo={{ ...baseCromo, number: 27, rarity }} onClose={vi.fn()} />);
+    expect(screen.getByText("#27")).toBeInTheDocument();
+  });
+
+  it("cromo sin número: no muestra #número pero sí la rareza", () => {
+    render(
+      <CromoModal
+        cromo={{ ...baseCromo, number: 27, is_numberless: true, rarity }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("#27")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Rara")).toBeInTheDocument();
+  });
+});
+
 describe("CromoModal · ownership state controla qué se muestra", () => {
   it("never_owned: NO renderiza el bloque de copias ni el botón Intercambiar", () => {
     const neverOwned: CromoDetail = {
@@ -227,5 +254,161 @@ describe("CromoModal · imagen de un cromo que no se tiene", () => {
     const menu = createEvent.contextMenu(img);
     fireEvent(img, menu);
     expect(menu.defaultPrevented).toBe(false);
+  });
+});
+
+// ─── Animación ────────────────────────────────────────────────────────────────
+// El detalle arranca en movimiento; «Pausar» congela el fotograma exacto
+// (nunca toca currentTime) y vale para las dos caras. El dorso no se monta
+// hasta el primer volteo. Con movimiento reducido arranca en pausa.
+
+describe("CromoModal · cromo animado", () => {
+  const animated: CromoDetail = {
+    ...baseCromo,
+    front_video: "https://cdn/front/original",
+    front_video_album: "https://cdn/front/play_480p.mp4",
+    back_video: "https://cdn/back/original",
+  };
+
+  function mockMatchMedia(reducedMotion: boolean) {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes("prefers-reduced-motion") ? reducedMotion : false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  let play: ReturnType<typeof vi.spyOn>;
+  let pause: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    mockMatchMedia(false);
+    play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    play.mockRestore();
+    pause.mockRestore();
+  });
+
+  const frontVideo = () => screen.getByTestId("cromo-front-video") as HTMLVideoElement;
+
+  it("al montar reproduce el anverso, silenciado, sin descargar el dorso", () => {
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    expect(frontVideo().muted).toBe(true);
+    expect(frontVideo()).toHaveAttribute("src", animated.front_video);
+    expect(play.mock.contexts).toContain(frontVideo());
+    expect(screen.queryByTestId("cromo-back-video")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pausar animación" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("«Pausar» para sin tocar currentTime; «Reanudar» sigue desde ahí", async () => {
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    const video = frontVideo();
+    const setTime = vi.spyOn(video, "currentTime", "set");
+
+    await userEvent.click(screen.getByRole("button", { name: "Pausar animación" }));
+    expect(pause.mock.contexts).toContain(video);
+    expect(setTime).not.toHaveBeenCalled();
+    const toggle = screen.getByRole("button", { name: "Reanudar animación" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    play.mockClear();
+    await userEvent.click(toggle);
+    expect(play.mock.contexts).toContain(video);
+    expect(setTime).not.toHaveBeenCalled();
+  });
+
+  it("el botón está fuera del que voltea: pulsarlo no gira la tarjeta", async () => {
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar animación" }));
+    expect(screen.getByRole("button", { name: "Mostrar reverso" })).toBeInTheDocument();
+  });
+
+  it("con movimiento reducido arranca en pausa", () => {
+    mockMatchMedia(true);
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    expect(play).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Reanudar animación" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("si el navegador bloquea la reproducción (NotAllowedError) ofrece «Reanudar»", async () => {
+    play.mockRejectedValueOnce(Object.assign(new Error("blocked"), { name: "NotAllowedError" }));
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Reanudar animación" })).toBeInTheDocument();
+  });
+
+  it("un AbortError no cambia nada", async () => {
+    play.mockRejectedValueOnce(Object.assign(new Error("aborted"), { name: "AbortError" }));
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    await Promise.resolve();
+    expect(screen.getByRole("button", { name: "Pausar animación" })).toBeInTheDocument();
+  });
+
+  it("al voltear pausa el anverso y monta y reproduce el dorso", async () => {
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    const front = frontVideo();
+    pause.mockClear();
+    play.mockClear();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar reverso" }));
+
+    const back = screen.getByTestId("cromo-back-video") as HTMLVideoElement;
+    expect(back).toHaveAttribute("src", animated.back_video);
+    expect(pause.mock.contexts).toContain(front);
+    expect(play.mock.contexts).toContain(back);
+    expect(play.mock.contexts).not.toContain(front);
+  });
+
+  it("la pausa vale para las dos caras", async () => {
+    render(<CromoModal cromo={animated} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Pausar animación" }));
+    play.mockClear();
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar reverso" }));
+    expect(screen.getByTestId("cromo-back-video")).toBeInTheDocument();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("bloqueado: ni vídeo ni botón aunque lleguen URLs", () => {
+    render(
+      <CromoModal
+        cromo={{ ...animated, isImageLocked: true, ownershipState: "never_owned", userOwnedUniques: [] }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("cromo-front-video")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /animación/ })).not.toBeInTheDocument();
+  });
+
+  it("cromo estático: ni vídeo ni botón", () => {
+    render(<CromoModal cromo={baseCromo} onClose={vi.fn()} />);
+    expect(screen.queryByTestId("cromo-front-video")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /animación/ })).not.toBeInTheDocument();
+  });
+
+  it("no poseído: el vídeo lleva el mismo gris y no se puede abrir con el botón derecho", () => {
+    render(
+      <CromoModal
+        cromo={{ ...animated, ownershipState: "never_owned", userOwnedUniques: [] }}
+        onClose={vi.fn()}
+      />,
+    );
+    const video = frontVideo();
+    expect(video.className).toContain("grayscale");
+    const menu = createEvent.contextMenu(video);
+    fireEvent(video, menu);
+    expect(menu.defaultPrevented).toBe(true);
   });
 });

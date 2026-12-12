@@ -1,10 +1,12 @@
 import "server-only";
 
+import { tryGetBunnyCromosConfig } from "@/lib/bunny/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getStorageUrl, getThumbUrl } from "@/lib/supabase/storage";
 import type { CromoDetail, CromoOwnershipState, OwnedUnique } from "@/types/cromo";
 import { buildIdSlug, parseIdSlug, slugify } from "./slug";
 import { sortCromosDefault } from "./sort";
+import { buildCromoVideoUrls } from "./videoUrls";
 import { isVisibleInAlbum } from "./visibility";
 
 interface CromoQueryRow {
@@ -18,17 +20,25 @@ interface CromoQueryRow {
   how_to_extended: string | null;
   front_img: string;
   back_img: string;
-  cromo_labels: { has_owners: boolean; hide_til_registered: boolean; for_loukou: boolean } | null;
+  front_bunny_video_id: string | null;
+  back_bunny_video_id: string | null;
+  cromo_labels: {
+    has_owners: boolean;
+    hide_til_registered: boolean;
+    for_loukou: boolean;
+    is_numberless: boolean;
+  } | null;
   rarity: { id: number; name: string; icon_path: string } | null;
   category: { id: number; name: string; icon_path: string; order_number: number } | null;
-  cromo_artist: Array<{ artist: { name: string; url: string | null } | null }>;
+  cromo_artist: Array<{ artist: { id: number; name: string; url: string | null } | null }>;
 }
 
 const CROMO_SELECT = `id, name, number, variant, description, copies, how_to, how_to_extended, front_img, back_img,
-  cromo_labels:labels_id(has_owners, hide_til_registered, for_loukou),
+  front_bunny_video_id, back_bunny_video_id,
+  cromo_labels:labels_id(has_owners, hide_til_registered, for_loukou, is_numberless),
   rarity:rarity_id(id, name, icon_path),
   category:category_id(id, name, icon_path, order_number),
-  cromo_artist(artist:artist_id(name, url))`;
+  cromo_artist(artist:artist_id(id, name, url))`;
 
 // ─── Ownership state ─────────────────────────────────────────────────────────
 
@@ -43,22 +53,40 @@ function computeOwnershipState(
 
 // ─── Map row → CromoDetail ───────────────────────────────────────────────────
 
+// Vídeos de un cromo animado. Un cromo bloqueado (nadie lo ha registrado
+// todavía) no lleva URL de vídeo, sin excepción por rol: en modo dios el
+// superusuario lo ve con su imagen real, pero quieto.
+function videoUrlsFor(
+  c: CromoQueryRow,
+  isImageLocked: boolean,
+  cdnHostname: string | null,
+): Pick<CromoDetail, "front_video" | "front_video_album" | "back_video"> {
+  if (isImageLocked || !cdnHostname || !c.front_bunny_video_id || !c.back_bunny_video_id) {
+    return { front_video: null, front_video_album: null, back_video: null };
+  }
+  const urls = buildCromoVideoUrls(cdnHostname, c.front_bunny_video_id, c.back_bunny_video_id);
+  return { front_video: urls.front, front_video_album: urls.frontAlbum, back_video: urls.back };
+}
+
 function mapToDetail(
   c: CromoQueryRow,
   ownedUniques: OwnedUnique[],
   everOwnedEntry: { firstAcquiredAt: string } | undefined,
+  cdnHostname: string | null,
+  isUserLoukou: boolean,
 ): CromoDetail {
   const labels = c.cromo_labels!;
   const hasEverOwned = everOwnedEntry !== undefined;
   // isImageLocked=true cuando has_owners=false: los componentes mostrarán
   // locked.webp en lugar de las URLs reales, que se almacenan igual para
-  // que el modo dios (superusuario) pueda recuperarlas.
+  // que el modo dios (superusuario) pueda recuperarlas. Los vídeos no.
   const isImageLocked = !labels.has_owners;
 
   return {
     id: c.id,
     name: c.name,
     number: c.number,
+    is_numberless: labels.is_numberless,
     variant: c.variant,
     description: c.description,
     copies: c.copies,
@@ -66,11 +94,14 @@ function mapToDetail(
     how_to_extended: c.how_to_extended,
     ownershipState: computeOwnershipState(ownedUniques, hasEverOwned),
     isImageLocked,
+    // Las mismas reglas del álbum, pero sin la excepción de superusuario.
+    superuserOnly: !isVisibleInAlbum(labels, hasEverOwned, isUserLoukou, false),
     firstAcquiredAt: everOwnedEntry?.firstAcquiredAt ?? null,
     userOwnedUniques: ownedUniques,
     front_img: getStorageUrl(c.front_img),
     front_thumb: getThumbUrl(c.front_img),
     back_img: getStorageUrl(c.back_img),
+    ...videoUrlsFor(c, isImageLocked, cdnHostname),
     rarity: c.rarity
       ? { id: c.rarity.id, name: c.rarity.name, icon_path: getStorageUrl(c.rarity.icon_path) }
       : null,
@@ -84,7 +115,7 @@ function mapToDetail(
       : null,
     artists: c.cromo_artist
       .map((ca) => ca.artist)
-      .filter((a): a is { name: string; url: string | null } => a !== null),
+      .filter((a): a is { id: number; name: string; url: string | null } => a !== null),
   };
 }
 
@@ -131,6 +162,9 @@ async function fetchUserOwnedUniquesMap(
     });
     map.set(uc.cromo_id, list);
   }
+  // unique_ownership no garantiza orden: sin esto los botones de "Copias"
+  // salían en orden de registro. El usuario los espera numéricos.
+  for (const list of map.values()) list.sort((a, b) => a.copyNumber - b.copyNumber);
   return map;
 }
 
@@ -205,20 +239,26 @@ async function fetchAlbumContext() {
     ? await fetchUserOwnedUniquesMap(supabase, userId, inTradeIds)
     : new Map<number, OwnedUnique[]>();
 
-  return { rows, ownedMap, everOwnedMap, loukou, superuser };
+  // Sin biblioteca de cromos configurada, todos los cromos se ven estáticos.
+  const cdnHostname = tryGetBunnyCromosConfig()?.cdnHostname ?? null;
+
+  return { rows, ownedMap, everOwnedMap, loukou, superuser, cdnHostname };
 }
 
 // ─── API pública ──────────────────────────────────────────────────────────────
 
 export async function fetchAllCromos(): Promise<{ cromos: CromoDetail[]; isSuperuser: boolean }> {
-  const { rows, ownedMap, everOwnedMap, loukou, superuser } = await fetchAlbumContext();
+  const { rows, ownedMap, everOwnedMap, loukou, superuser, cdnHostname } =
+    await fetchAlbumContext();
 
   const cromos = rows
     .filter((c) => {
       if (!c.cromo_labels) return false;
       return isVisibleInAlbum(c.cromo_labels, everOwnedMap.has(c.id), loukou, superuser);
     })
-    .map((c) => mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id)));
+    .map((c) =>
+      mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id), cdnHostname, loukou),
+    );
 
   return { cromos, isSuperuser: superuser };
 }
@@ -235,7 +275,8 @@ export async function fetchCromoWithNeighbors(
   const parsed = parseIdSlug(idSlug);
   if (!parsed) return null;
 
-  const { rows, ownedMap, everOwnedMap, loukou, superuser } = await fetchAlbumContext();
+  const { rows, ownedMap, everOwnedMap, loukou, superuser, cdnHostname } =
+    await fetchAlbumContext();
 
   const albumList = sortCromosDefault(
     rows
@@ -243,7 +284,9 @@ export async function fetchCromoWithNeighbors(
         if (!c.cromo_labels) return false;
         return isVisibleInAlbum(c.cromo_labels, everOwnedMap.has(c.id), loukou, superuser);
       })
-      .map((c) => mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id))),
+      .map((c) =>
+        mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id), cdnHostname, loukou),
+      ),
   );
 
   const albumIdx = albumList.findIndex((c) => c.id === parsed.id);

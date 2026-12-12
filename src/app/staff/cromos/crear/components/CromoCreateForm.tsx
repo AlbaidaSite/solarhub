@@ -11,6 +11,8 @@ import {
 } from "../../../components/form";
 import { createCromoAction, generateCodesAction } from "../actions";
 import { downloadCromoCodesZip } from "@/scripts/generator";
+import CromoMediaFields, { AnimationModeToggle } from "../../components/CromoMediaFields";
+import { appendCromoVideoFields, useCromoMedia } from "../../components/useCromoMedia";
 
 const SMALLINT_MIN = -32768;
 const SMALLINT_MAX = 32767;
@@ -41,19 +43,25 @@ interface CromoCreateFormProps {
   categories: CategoryOpt[];
   rarities: RarityOpt[];
   artists: ArtistOption[];
+  /** Hay biblioteca de cromos en Bunny: se puede elegir «Animado». */
+  animationAvailable: boolean;
 }
 
 export default function CromoCreateForm({
   categories,
   rarities,
   artists,
+  animationAvailable,
 }: CromoCreateFormProps) {
   const router = useRouter();
 
+  // Imágenes (y vídeos, si es animado)
+  const media = useCromoMedia();
+  const frontImage = media.sides.front.image;
+  const backImage = media.sides.back.image;
+
   // Campos del formulario
   const [name, setName] = useState("");
-  const [frontImage, setFrontImage] = useState<File | null>(null);
-  const [backImage, setBackImage] = useState<File | null>(null);
   const [description, setDescription] = useState("");
   const [number, setNumber] = useState("");
   const [variant, setVariant] = useState("0");
@@ -65,7 +73,8 @@ export default function CromoCreateForm({
   const [copies, setCopies] = useState("");
   const [allowMultiple, setAllowMultiple] = useState(false);
   const [forLoukou, setForLoukou] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [isNumberless, setIsNumberless] = useState(false);
+  const [hideTilRegistered, setHideTilRegistered] = useState(false);
 
   // Estado de generación / creación. Los codes se guardan como strings
   // para permitir edición libre (incluido "-" intermedio). Se parsean a
@@ -140,12 +149,28 @@ export default function CromoCreateForm({
         `Hay códigos inválidos. Cada code debe ser un entero en [${SMALLINT_MIN}, ${SMALLINT_MAX}].`,
       );
     }
-    if (!frontImage) errors.push("Falta la imagen frontal.");
-    if (!backImage) errors.push("Falta la imagen del dorso.");
+    if (!frontImage) {
+      errors.push(media.animated ? "Falta el póster frontal." : "Falta la imagen frontal.");
+    }
+    if (!backImage) {
+      errors.push(media.animated ? "Falta el póster del dorso." : "Falta la imagen del dorso.");
+    }
     if (!name.trim()) errors.push("El nombre es obligatorio.");
+    errors.push(...media.blockingErrors);
 
     if (errors.length > 0) {
       setCreateError(errors.join("\n"));
+      return;
+    }
+
+    setIsCreating(true);
+
+    // Animado: los vídeos van directos del navegador a Bunny; a la action
+    // solo llegan sus GUID.
+    const videos = await media.uploadVideos();
+    if (!videos.ok) {
+      setCreateError(videos.error);
+      setIsCreating(false);
       return;
     }
 
@@ -163,19 +188,23 @@ export default function CromoCreateForm({
     fd.append("copies", copies);
     fd.append("allowMultiple", allowMultiple ? "true" : "false");
     fd.append("forLoukou", forLoukou ? "true" : "false");
-    fd.append("hidden", hidden ? "true" : "false");
+    fd.append("isNumberless", isNumberless ? "true" : "false");
+    fd.append("hideTilRegistered", hideTilRegistered ? "true" : "false");
     fd.append("artistIds", JSON.stringify(artistIds));
     fd.append("codes", JSON.stringify(finalCodes));
     fd.append("frontImage", frontImage!);
     fd.append("backImage", backImage!);
+    appendCromoVideoFields(fd, media.animated, videos);
 
-    setIsCreating(true);
     const result = await createCromoAction(fd);
     if (!result.ok) {
       setCreateError(result.error);
       setIsCreating(false);
       return;
     }
+    // El cromo existe aunque la animación no se haya guardado: se avisa y
+    // se sigue (volver a pulsar lo crearía dos veces).
+    if (result.warning) window.alert(result.warning);
 
     // Tras guardar OK, dispara la descarga del ZIP con un SVG por code.
     // Si la descarga fallase, navegamos igualmente al listado.
@@ -191,7 +220,14 @@ export default function CromoCreateForm({
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-6xl mx-auto w-full">
       {/* ── COLUMNA IZQUIERDA: FORMULARIO ────────────────────────────── */}
       <div className="rounded-xl border border-white/15 bg-black/30 p-5 flex flex-col gap-4">
-        <h2 className="text-lg font-bold text-white">Datos del cromo</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-white">Datos del cromo</h2>
+          <AnimationModeToggle
+            animated={media.animated}
+            onChange={media.setAnimated}
+            available={animationAvailable}
+          />
+        </div>
 
         <Field label="Nombre">
           <input
@@ -203,23 +239,7 @@ export default function CromoCreateForm({
           />
         </Field>
 
-        <Field label="Img. Frontal (.webp)">
-          <input
-            type="file"
-            accept="image/webp"
-            onChange={(e) => setFrontImage(e.target.files?.[0] ?? null)}
-            className={`${FIELD_CLASS} file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-white/10 file:text-white/80 file:cursor-pointer`}
-          />
-        </Field>
-
-        <Field label="Img. Dorso (.webp)">
-          <input
-            type="file"
-            accept="image/webp"
-            onChange={(e) => setBackImage(e.target.files?.[0] ?? null)}
-            className={`${FIELD_CLASS} file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-white/10 file:text-white/80 file:cursor-pointer`}
-          />
-        </Field>
+        <CromoMediaFields media={media} />
 
         <Field label="Descripción">
           <textarea
@@ -350,8 +370,17 @@ export default function CromoCreateForm({
           <label className="inline-flex items-center gap-2 text-sm text-white/80 cursor-pointer">
             <input
               type="checkbox"
-              checked={hidden}
-              onChange={(e) => setHidden(e.target.checked)}
+              checked={isNumberless}
+              onChange={(e) => setIsNumberless(e.target.checked)}
+              className="size-4 rounded accent-amber-300 cursor-pointer"
+            />
+            Sin número? <span className="text-white/40 text-xs">(is_numberless)</span>
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm text-white/80 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={hideTilRegistered}
+              onChange={(e) => setHideTilRegistered(e.target.checked)}
               className="size-4 rounded accent-amber-300 cursor-pointer"
             />
             Oculto? <span className="text-white/40 text-xs">(hide_til_registered)</span>
@@ -443,11 +472,17 @@ export default function CromoCreateForm({
             <button
               type="button"
               onClick={handleCreate}
-              disabled={isCreating || !codesValid}
+              disabled={isCreating || !codesValid || media.blockingErrors.length > 0}
               className="mt-2 w-full px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-zinc-700 disabled:cursor-not-allowed text-zinc-900 font-bold shadow transition-colors cursor-pointer"
             >
-              {isCreating ? "Creando…" : "Crear Cromo"}
+              {isCreating ? (media.uploadLabel ?? "Creando…") : "Crear Cromo"}
             </button>
+
+            {media.blockingErrors.length > 0 && (
+              <p className="text-amber-300 text-xs whitespace-pre-line">
+                {media.blockingErrors.join("\n")}
+              </p>
+            )}
 
             {!codesValid && (
               <p className="text-amber-300 text-xs">
