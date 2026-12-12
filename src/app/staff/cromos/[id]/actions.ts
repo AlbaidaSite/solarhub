@@ -136,6 +136,7 @@ export async function updateCromoAction(
     p_copies: fields.copies,
     p_allow_multiple: fields.allowMultiple,
     p_for_loukou: fields.forLoukou,
+    p_is_numberless: fields.isNumberless,
     p_front_img: frontPath,
     p_back_img: backPath,
     p_artist_ids: fields.artistIds,

@@ -180,6 +180,7 @@ export async function createCromoAction(
     p_copies: fields.copies,
     p_allow_multiple: fields.allowMultiple,
     p_for_loukou: fields.forLoukou,
+    p_is_numberless: fields.isNumberless,
     p_front_img: paths.front,
     p_back_img: paths.back,
     p_artist_ids: fields.artistIds,

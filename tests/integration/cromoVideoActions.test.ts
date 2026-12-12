@@ -5,9 +5,10 @@
 //   src/app/staff/cromos/actions.ts         → deleteCromoAction
 //   src/app/staff/cromos/video-actions.ts   → prepare / discard
 //
-// Supabase stubbeado y la API de Bunny detrás de un fetch mockeado. Las RPC
-// create_cromo_full / update_cromo_full no cambian: los GUID se guardan con
-// un único UPDATE aparte de las dos columnas.
+// Supabase stubbeado y la API de Bunny detrás de un fetch mockeado. Los GUID
+// no pasan por las RPC create_cromo_full / update_cromo_full: se guardan con
+// un único UPDATE aparte de las dos columnas. Al final, la etiqueta
+// is_numberless, que sí va en las RPC.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createSupabaseStub, type StubResult } from "../fixtures/supabaseMock";
@@ -454,5 +455,46 @@ describe("discardCromoVideosAction", () => {
     expect((await discardCromoVideosAction(["../x"])).ok).toBe(false);
     expect(await discardCromoVideosAction([FRONT, OLD_FRONT])).toEqual({ ok: true });
     expect(deletes()).toEqual([FRONT]);
+  });
+});
+
+// ─── Etiqueta is_numberless ───────────────────────────────────────────────────
+// Va en las dos RPC (p_is_numberless); sin el campo en el form, false.
+
+describe("is_numberless en create/update_cromo_full", () => {
+  const rpcArgs = (stub: ReturnType<typeof createSupabaseStub>, name: string) =>
+    stub.calls.rpc.find((c) => c.name === name)!.args as Record<string, unknown>;
+
+  it("alta: pasa p_is_numberless del formulario", async () => {
+    const stub = mockStaff({
+      rpc: { create_cromo_full: { data: { ok: true, cromo_id: 42 }, error: null } },
+    });
+    await createCromoAction(cromoForm({ isNumberless: "true" }));
+    expect(rpcArgs(stub, "create_cromo_full").p_is_numberless).toBe(true);
+  });
+
+  it("alta sin el campo: p_is_numberless false", async () => {
+    const stub = mockStaff({
+      rpc: { create_cromo_full: { data: { ok: true, cromo_id: 42 }, error: null } },
+    });
+    await createCromoAction(cromoForm());
+    expect(rpcArgs(stub, "create_cromo_full").p_is_numberless).toBe(false);
+  });
+
+  it("edición: pasa p_is_numberless y mantiene p_number", async () => {
+    const stub = mockStaff({
+      rpc: { update_cromo_full: { data: { ok: true }, error: null } },
+      from: { cromo: { default: { data: { front_bunny_video_id: null, back_bunny_video_id: null }, error: null } } },
+    });
+    const result = await updateCromoAction(
+      7,
+      3,
+      cromoForm(
+        { isNumberless: "true", number: "27", currentFrontPath: "cromos/a.webp", currentBackPath: "cromos/b.webp" },
+        false,
+      ),
+    );
+    expect(result).toEqual({ ok: true });
+    expect(rpcArgs(stub, "update_cromo_full")).toMatchObject({ p_is_numberless: true, p_number: 27 });
   });
 });

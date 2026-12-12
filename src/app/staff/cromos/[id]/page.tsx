@@ -28,6 +28,7 @@ interface CromoFullRow {
     hide_til_registered: boolean;
     for_loukou: boolean;
     allow_multiple_users: boolean;
+    is_numberless: boolean;
   } | null;
   category: { id: number } | null;
   rarity: { id: number } | null;
@@ -51,7 +52,7 @@ export default async function StaffEditCromoPage({
       .select(
         `id, name, number, variant, description, copies, how_to, how_to_extended,
          front_img, back_img, front_bunny_video_id, back_bunny_video_id, labels_id,
-         cromo_labels:labels_id(id, has_owners, hide_til_registered, for_loukou, allow_multiple_users),
+         cromo_labels:labels_id(id, has_owners, hide_til_registered, for_loukou, allow_multiple_users, is_numberless),
          category:category_id(id),
          rarity:rarity_id(id),
          cromo_artist(artist_id),
@@ -102,6 +103,7 @@ export default async function StaffEditCromoPage({
           copies: String(cromo.copies),
           allowMultiple: cromo.cromo_labels?.allow_multiple_users ?? false,
           forLoukou: cromo.cromo_labels?.for_loukou ?? false,
+          isNumberless: cromo.cromo_labels?.is_numberless ?? false,
           artistIds: cromo.cromo_artist.map((ca) => ca.artist_id),
           frontImgPath: cromo.front_img,
           backImgPath: cromo.back_img,

@@ -73,6 +73,7 @@ function renderForm(
         copies: "1",
         allowMultiple: false,
         forLoukou: false,
+        isNumberless: false,
         artistIds: [],
         frontImgPath: "cromos/alfa.webp",
         backImgPath: "cromos/alfa-back.webp",

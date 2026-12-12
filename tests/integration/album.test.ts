@@ -29,7 +29,12 @@ const cromoRow = {
   back_img: "cromos/alfa-back.webp",
   front_bunny_video_id: null as string | null,
   back_bunny_video_id: null as string | null,
-  cromo_labels: { has_owners: true, hide_til_registered: false, for_loukou: false },
+  cromo_labels: {
+    has_owners: true,
+    hide_til_registered: false,
+    for_loukou: false,
+    is_numberless: false,
+  },
   rarity: null,
   category: null,
   cromo_artist: [],
@@ -160,7 +165,7 @@ describe("fetchAllCromos · vídeos de los cromos animados", () => {
     stubSingle(
       {
         ...animatedRow,
-        cromo_labels: { has_owners: false, hide_til_registered: false, for_loukou: false },
+        cromo_labels: { ...cromoRow.cromo_labels, has_owners: false },
       },
       true,
     );
@@ -187,5 +192,30 @@ describe("fetchAllCromos · vídeos de los cromos animados", () => {
     stubSingle({ ...cromoRow, front_bunny_video_id: null, back_bunny_video_id: null });
     const { cromos } = await fetchAllCromos();
     expect(cromos[0].front_video_album).toBeNull();
+  });
+});
+
+// ─── Etiqueta is_numberless ───────────────────────────────────────────────────
+// El número no se muestra, pero sigue llegando a CromoDetail porque el álbum
+// ordena por él en el cliente.
+
+describe("fetchAllCromos · is_numberless", () => {
+  it("pide la etiqueta y la pasa a CromoDetail sin quitar el número", async () => {
+    const stub = stubSingle({
+      ...cromoRow,
+      number: 27,
+      cromo_labels: { ...cromoRow.cromo_labels, is_numberless: true },
+    });
+    const { cromos } = await fetchAllCromos();
+
+    const select = stub.calls.from.find((c) => c.table === "cromo")!;
+    expect(String(select.args[select.chain.indexOf("select")][0])).toContain("is_numberless");
+    expect(cromos[0]).toMatchObject({ number: 27, is_numberless: true });
+  });
+
+  it("cromo normal: is_numberless false", async () => {
+    stubSingle(cromoRow);
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].is_numberless).toBe(false);
   });
 });
