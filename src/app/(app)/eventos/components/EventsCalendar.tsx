@@ -15,6 +15,7 @@ import { getEventOccurrencesInRangeAction } from "../actions";
 import { getMonthGridRange } from "../lib/gridRange";
 import { groupOccurrencesByDate } from "../lib/eventOccurrences";
 import { isBirthday, type EventOccurrence } from "@/types/events";
+import { useLocalStorageFlag } from "@/hooks/useLocalStorageFlag";
 
 interface EventsCalendarProps {
   initialOccurrences: EventOccurrence[];
@@ -95,8 +96,8 @@ function EventsCalendarInner({
 
   const [modal, setModal] = useState<EventModalState>({ view: "closed" });
 
-  // Igual patrón que hideBirthdays más abajo: arranca en `false` en
-  // servidor y en el primer render de cliente, se corrige en un efecto.
+  // Arranca en `false` en servidor y en el primer render de cliente (sin
+  // desajuste de hidratación) y se corrige en un efecto.
   // Hace falta para que handleDaySelect sepa si el tap actual es de
   // móvil — en escritorio, el clic en la imagen ya llama a onDaySelect a
   // la vez que a onEventSelect (ver CalendarCell.tsx), así que sin esta
@@ -138,24 +139,12 @@ function EventsCalendarInner({
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const pickerContainerRef = useRef<HTMLDivElement>(null);
 
-  // Arranca en `false` tanto en servidor como en el primer render de
-  // cliente (para que coincidan y no haya desajuste de hidratación) y solo
-  // después, en un efecto que corre exclusivamente en cliente, se lee la
-  // preferencia guardada.
-  const [hideBirthdays, setHideBirthdays] = useState(false);
-
-  useEffect(() => {
-    if (window.localStorage.getItem(HIDE_BIRTHDAYS_KEY) === "1") {
-      setHideBirthdays(true);
-    }
-  }, []);
+  // Vale `false` en servidor y en la hidratación (sin desajuste) y justo
+  // después toma la preferencia guardada.
+  const [hideBirthdays, setHideBirthdays] = useLocalStorageFlag(HIDE_BIRTHDAYS_KEY);
 
   function toggleHideBirthdays() {
-    setHideBirthdays((prev) => {
-      const next = !prev;
-      window.localStorage.setItem(HIDE_BIRTHDAYS_KEY, next ? "1" : "0");
-      return next;
-    });
+    setHideBirthdays(!hideBirthdays);
   }
 
   // Cierra el selector de mes/año al hacer clic fuera (mismo patrón que

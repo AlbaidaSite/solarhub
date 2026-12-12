@@ -12,7 +12,7 @@ export const DesktopNavbar = ({ menuItems, isVisible }: DesktopNavbarProps) => {
 
   const handleNavigation = (href?: string) => {
     if (href) {
-      window.location.href = href;
+      window.location.assign(href);
     }
   };
 

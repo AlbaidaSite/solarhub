@@ -93,10 +93,15 @@ export default function AvatarEditor() {
     [maxOffsetX, maxOffsetY],
   );
 
-  // Reajusta el desplazamiento cuando cambia el zoom para no dejar huecos.
-  useEffect(() => {
+  // Reajusta el desplazamiento cuando cambian los límites (zoom o imagen)
+  // para no dejar huecos. Se hace en el render, comparando con los límites
+  // del render anterior (patrón de React para estado que depende de otro
+  // valor), no en un efecto, que provocaría un render extra en cascada.
+  const [prevLimits, setPrevLimits] = useState({ x: maxOffsetX, y: maxOffsetY });
+  if (prevLimits.x !== maxOffsetX || prevLimits.y !== maxOffsetY) {
+    setPrevLimits({ x: maxOffsetX, y: maxOffsetY });
     setOffset((o) => clampOffset(o));
-  }, [clampOffset]);
+  }
 
   const handleFile = useCallback(async (file: File | undefined) => {
     if (!file) return;
@@ -277,7 +282,7 @@ export default function AvatarEditor() {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={objectUrlRef.current ?? image.src}
+              src={image.src}
               alt="Recorte de la foto de perfil"
               draggable={false}
               className="absolute max-w-none pointer-events-none"

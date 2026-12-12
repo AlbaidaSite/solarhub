@@ -22,7 +22,12 @@ interface CromoQueryRow {
   back_img: string;
   front_bunny_video_id: string | null;
   back_bunny_video_id: string | null;
-  cromo_labels: { has_owners: boolean; hide_til_registered: boolean; for_loukou: boolean } | null;
+  cromo_labels: {
+    has_owners: boolean;
+    hide_til_registered: boolean;
+    for_loukou: boolean;
+    is_numberless: boolean;
+  } | null;
   rarity: { id: number; name: string; icon_path: string } | null;
   category: { id: number; name: string; icon_path: string; order_number: number } | null;
   cromo_artist: Array<{ artist: { name: string; url: string | null } | null }>;
@@ -30,7 +35,7 @@ interface CromoQueryRow {
 
 const CROMO_SELECT = `id, name, number, variant, description, copies, how_to, how_to_extended, front_img, back_img,
   front_bunny_video_id, back_bunny_video_id,
-  cromo_labels:labels_id(has_owners, hide_til_registered, for_loukou),
+  cromo_labels:labels_id(has_owners, hide_til_registered, for_loukou, is_numberless),
   rarity:rarity_id(id, name, icon_path),
   category:category_id(id, name, icon_path, order_number),
   cromo_artist(artist:artist_id(name, url))`;
@@ -80,6 +85,7 @@ function mapToDetail(
     id: c.id,
     name: c.name,
     number: c.number,
+    is_numberless: labels.is_numberless,
     variant: c.variant,
     description: c.description,
     copies: c.copies,

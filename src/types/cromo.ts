@@ -52,7 +52,10 @@ export type CromoOwnershipState = 'owned' | 'formerly_owned' | 'never_owned';
 export interface CromoDetail {
   id: number;
   name: string;
+  // Siempre presente: ordena el álbum aunque el cromo no lo muestre.
   number: number;
+  // cromo_labels.is_numberless: true → la UI de usuario no muestra `number`.
+  is_numberless: boolean;
   variant: number;
   description: string | null;
   copies: number;

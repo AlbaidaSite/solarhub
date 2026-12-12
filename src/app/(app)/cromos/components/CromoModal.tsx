@@ -375,7 +375,7 @@ export default function CromoModal({
               )}
             </div>
 
-            {/* Categoría, número y rareza: siempre visibles */}
+            {/* Categoría y rareza: siempre visibles. Número: salvo is_numberless */}
             <div className="flex flex-col items-end gap-3 shrink-0">
               {cromo.category && (
                 <Image
@@ -387,7 +387,9 @@ export default function CromoModal({
                 />
               )}
               <div className="flex items-center gap-2">
-                <span className="text-3xl font-bold text-white">#{cromo.number}</span>
+                {!cromo.is_numberless && (
+                  <span className="text-3xl font-bold text-white">#{cromo.number}</span>
+                )}
                 {cromo.rarity && (
                   <Image
                     src={cromo.rarity.icon_path}

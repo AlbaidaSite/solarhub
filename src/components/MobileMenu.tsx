@@ -18,7 +18,7 @@ export const MobileMenu = ({
 }: MobileMenuProps) => {
   const handleNavigation = (href?: string) => {
     if (href) {
-      window.location.href = href;
+      window.location.assign(href);
     }
     onClose();
   };

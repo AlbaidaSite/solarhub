@@ -30,6 +30,7 @@ vi.mock("next/image", () => ({
       onContextMenu?: (e: React.MouseEvent) => void;
     };
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={src}
         alt={alt}
@@ -59,6 +60,7 @@ const baseCromo: CromoDetail = {
   id: 1,
   name: "Test Cromo",
   number: 1,
+  is_numberless: false,
   variant: 0,
   description: null,
   copies: 1,
@@ -171,6 +173,27 @@ describe("CromoModal · trade panel via portal (fix del backdrop-filter)", () =>
       screen.getByText(/Es necesario escoger la copia a intercambiar/i),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("trade-panel")).not.toBeInTheDocument();
+  });
+});
+
+describe("CromoModal · número del cromo (is_numberless)", () => {
+  // Número distinto de los botones de copia (#1) para no confundirlos.
+  const rarity = { id: 2, name: "Rara", icon_path: "rara.webp" };
+
+  it("cromo con número: muestra #número", () => {
+    render(<CromoModal cromo={{ ...baseCromo, number: 27, rarity }} onClose={vi.fn()} />);
+    expect(screen.getByText("#27")).toBeInTheDocument();
+  });
+
+  it("cromo sin número: no muestra #número pero sí la rareza", () => {
+    render(
+      <CromoModal
+        cromo={{ ...baseCromo, number: 27, is_numberless: true, rarity }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("#27")).not.toBeInTheDocument();
+    expect(screen.getByAltText("Rara")).toBeInTheDocument();
   });
 });
 
