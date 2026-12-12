@@ -140,6 +140,7 @@ export default function AlbumGrid({ cromos, categories, rarities, isSuperuser }:
                 key={`${cromo.number}-${cromo.variant}`}
                 cromo={display(cromo)}
                 onClick={() => setSelectedIndex(pageStart + i)}
+                isModalOpen={selected !== null}
               />
             ))}
           </div>

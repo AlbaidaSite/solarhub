@@ -6,10 +6,27 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight, Repeat, X } from "lucide-react";
 import CornerButton from "@/components/ui/CornerButton";
 import { getStorageUrl } from "@/lib/supabase/storage";
+import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import TradeCromoPanel from "./TradeCromoPanel";
+import AnimationToggleButton from "./AnimationToggleButton";
+import { shouldPlayAnimation, type PlaybackInputs } from "../lib/animation";
+import { useCromoAnimation } from "../hooks/useCromoAnimation";
 import type { CromoDetail } from "@/types/cromo";
 
 const LOCKED_URL = getStorageUrl("cromos/locked.webp");
+
+// La cara que se oculta al voltear esconde su vídeo a mitad del giro (la
+// rotación dura 700 ms), cuando la tarjeta está de canto. Sin esto Safari
+// enseña el vídeo a través de backface-visibility: hidden.
+const FACE_VIDEO_TRANSITION = "opacity 300ms ease-out, visibility 0s linear 350ms";
+
+const DETAIL_DEFAULTS: Omit<PlaybackInputs, "hasVideo" | "isFaceVisible" | "userPaused"> = {
+  context: "detail",
+  prefersReducedMotion: false,
+  isHovered: false,
+  canHover: false,
+  isModalOpen: false,
+};
 
 interface CromoModalProps {
   cromo: CromoDetail;
@@ -46,6 +63,31 @@ export default function CromoModal({
   };
   const canFlip      = cromo.ownershipState !== "never_owned";
   const showFullInfo = cromo.ownershipState !== "never_owned";
+
+  // ── Animación ──────────────────────────────────────────────────────────────
+  // Arranca en movimiento salvo con movimiento reducido. La pausa del
+  // usuario vale para las dos caras y congela el fotograma exacto. El vídeo
+  // del dorso no se monta hasta el primer volteo.
+  const hasVideo = !cromo.isImageLocked && !!cromo.front_video && !!cromo.back_video;
+  const prefersReducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
+  const [pausedByUser, setPausedByUser] = useState<boolean | null>(null);
+  const userPaused = pausedByUser ?? prefersReducedMotion;
+  const [hasFlipped, setHasFlipped] = useState(false);
+  const onAutoplayBlocked = () => setPausedByUser(true);
+
+  const { videoRef: frontVideoRef, hasPlayed: frontHasPlayed } = useCromoAnimation(
+    shouldPlayAnimation({ ...DETAIL_DEFAULTS, hasVideo, isFaceVisible: !showBack, userPaused }),
+    { onAutoplayBlocked },
+  );
+  const { videoRef: backVideoRef, hasPlayed: backHasPlayed } = useCromoAnimation(
+    shouldPlayAnimation({
+      ...DETAIL_DEFAULTS,
+      hasVideo: hasVideo && canFlip,
+      isFaceVisible: showBack,
+      userPaused,
+    }),
+    { onAutoplayBlocked },
+  );
 
   const toggleUniqueSelected = (uniqueId: number) => {
     const target = cromo.userOwnedUniques.find((u) => u.uniqueId === uniqueId);
@@ -98,6 +140,7 @@ export default function CromoModal({
       return;
     }
     if (!canFlip) return;
+    setHasFlipped(true);
     setShowBack((s) => !s);
   };
 
@@ -146,9 +189,12 @@ export default function CromoModal({
         className="min-h-full md:h-full w-full max-w-6xl mx-auto flex flex-col md:flex-row gap-8 px-6 pt-32 pb-8"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Izquierda: imagen + flechas de navegación */}
-        <div className="md:w-1/2 flex items-center justify-center shrink-0 min-h-0">
-          <div className="relative">
+        {/* Izquierda: imagen + flechas de navegación (+ pausa de la animación) */}
+        <div className="md:w-1/2 flex flex-col items-center justify-center shrink-0 min-h-0">
+          {/* El botón de pausa cuelga debajo de la tarjeta (absolute) para que no la
+              desplace: tarjeta y flechas quedan donde están en un cromo estático y no
+              saltan al navegar. En móvil, mb-3 le hace sitio antes de la información. */}
+          <div className={`relative${hasVideo ? " mb-3 md:mb-0" : ""}`}>
             {onPrev && (
               <button
                 type="button"
@@ -168,7 +214,14 @@ export default function CromoModal({
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
               aria-label={showBack ? "Mostrar frente" : "Mostrar reverso"}
-              className="group relative aspect-1642/2223 w-auto h-[min(60vh,calc(28rem*2223/1642))] md:h-[min(calc(100vh-10rem),calc(28rem*2223/1642))] max-h-125 cursor-pointer bg-transparent border-0 p-0 perspective-distant"
+              className={`group relative aspect-1642/2223 w-auto ${
+                // Con animación, el mismo tamaño salvo en pantallas muy bajas (< 680 px),
+                // donde encoge 20 px para que quepa el botón de pausa debajo. Sigue
+                // centrada, así que las flechas no se mueven en vertical.
+                hasVideo
+                  ? "h-[min(60vh,calc(28rem*2223/1642))] md:h-[min(calc(100vh-11.25rem),calc(28rem*2223/1642))]"
+                  : "h-[min(60vh,calc(28rem*2223/1642))] md:h-[min(calc(100vh-10rem),calc(28rem*2223/1642))]"
+              } max-h-125 cursor-pointer bg-transparent border-0 p-0 perspective-distant`}
             >
               {canFlip && (
                 <span
@@ -205,6 +258,24 @@ export default function CromoModal({
                     priority
                     {...protectImage}
                   />
+                  {hasVideo && (
+                    <video
+                      ref={frontVideoRef}
+                      src={cromo.front_video!}
+                      muted
+                      loop
+                      playsInline
+                      preload="auto"
+                      aria-hidden
+                      tabIndex={-1}
+                      data-testid="cromo-front-video"
+                      style={{ transition: FACE_VIDEO_TRANSITION }}
+                      className={`absolute inset-0 w-full h-full object-contain backface-hidden ${
+                        frontHasPlayed ? "opacity-100" : "opacity-0"
+                      }${showBack ? " invisible" : ""}${isGrayscale ? " grayscale" : ""}`}
+                      {...protectImage}
+                    />
+                  )}
                 </div>
                 {/* Cara reversa: solo si puede girar */}
                 {canFlip && (
@@ -216,6 +287,24 @@ export default function CromoModal({
                       sizes="(max-width: 768px) 80vw, 40vw"
                       className="object-contain"
                     />
+                    {hasVideo && hasFlipped && (
+                      <video
+                        ref={backVideoRef}
+                        src={cromo.back_video!}
+                        muted
+                        loop
+                        playsInline
+                        preload="auto"
+                        aria-hidden
+                        tabIndex={-1}
+                        data-testid="cromo-back-video"
+                        style={{ transition: FACE_VIDEO_TRANSITION }}
+                        className={`absolute inset-0 w-full h-full object-contain backface-hidden ${
+                          backHasPlayed ? "opacity-100" : "opacity-0"
+                        }${showBack ? "" : " invisible"}`}
+                        {...protectImage}
+                      />
+                    )}
                   </div>
                 )}
               </div>
@@ -232,6 +321,15 @@ export default function CromoModal({
               >
                 <ChevronRight size={32} />
               </button>
+            )}
+
+            {hasVideo && (
+              <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1 z-20">
+                <AnimationToggleButton
+                  paused={userPaused}
+                  onToggle={() => setPausedByUser(!userPaused)}
+                />
+              </div>
             )}
           </div>
         </div>

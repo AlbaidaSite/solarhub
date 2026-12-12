@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
-import { BUNNY_TUS_ENDPOINT, TUS_RETRY_DELAYS_MS } from "@/lib/bunny/constants";
+import { uploadToBunny } from "@/lib/bunny/tusUpload";
 import { videoMimeType } from "@/lib/media/videoValidation";
 import { addMapMediaAction } from "../actions";
 import type { MediaItemToInsert } from "../actions";
@@ -65,42 +65,6 @@ async function uploadPhoto(
 
   if (error) return { error: error.message };
   return { path: data.path, mimeType: blob.type, size: blob.size };
-}
-
-interface TusAuth {
-  videoId: string;
-  libraryId: string;
-  title: string;
-  expires: number;
-  signature: string;
-}
-
-async function uploadToBunny(
-  file: Blob,
-  auth: TusAuth,
-  mimeType: string,
-  onProgress: (percent: number) => void
-): Promise<void> {
-  // Import dinámico: tus-js-client solo hace falta cuando hay vídeos.
-  const { Upload } = await import("tus-js-client");
-  await new Promise<void>((resolve, reject) => {
-    const upload = new Upload(file, {
-      endpoint: BUNNY_TUS_ENDPOINT,
-      retryDelays: TUS_RETRY_DELAYS_MS,
-      headers: {
-        AuthorizationSignature: auth.signature,
-        AuthorizationExpire: String(auth.expires),
-        VideoId: auth.videoId,
-        LibraryId: auth.libraryId,
-      },
-      metadata: { filetype: mimeType, title: auth.title },
-      removeFingerprintOnSuccess: true,
-      onProgress: (sent, total) => onProgress(total > 0 ? Math.round((sent / total) * 100) : 0),
-      onSuccess: () => resolve(),
-      onError: (err) => reject(err),
-    });
-    upload.start();
-  });
 }
 
 export function useMediaUploads() {

@@ -18,6 +18,13 @@ import {
   isRpcFailure,
   isRpcSuccessWith,
 } from "@/lib/supabase/rpcResult";
+import { tryGetBunnyCromosConfig } from "@/lib/bunny/config";
+import { parseCromoVideoFields } from "../../lib/cromoVideoSchema";
+import {
+  CROMO_VIDEOS_UNAVAILABLE,
+  discardUnusedCromoVideos,
+  verifyCromoVideos,
+} from "../../lib/cromoVideos";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // generateCodesAction (sin cambios estructurales: pura lógica TS)
@@ -80,10 +87,21 @@ export async function generateCodesAction(
 // ─────────────────────────────────────────────────────────────────────────────
 // createCromoAction — TS solo valida y sube imágenes; los 4 inserts viven
 // dentro de la RPC `create_cromo_full` en una sola transacción.
+//
+// Cromo animado: el navegador ya ha subido los dos vídeos a Bunny y manda
+// sus GUID. Se comprueban en Bunny antes de nada y se guardan con un UPDATE
+// aparte justo después de la RPC (que no cambia). Si el alta no llega a
+// guardarse, los vídeos se borran de Bunny.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Sin export: un fichero "use server" solo puede exportar funciones async.
+const CREATED_WITHOUT_ANIMATION =
+  "El cromo se ha creado, pero sin animación: añádela desde la edición.";
+
 export type CreateCromoResult =
-  | { ok: true; cromoId: number }
+  // warning: el cromo existe, pero algo opcional (la animación) no se ha
+  // guardado. Es ok: true para que el formulario no lo cree dos veces.
+  | { ok: true; cromoId: number; warning?: string }
   | { ok: false; error: string };
 
 export async function createCromoAction(
@@ -99,27 +117,53 @@ export async function createCromoAction(
   const parsed = parseCromoFields(formData);
   const frontImage = getFile(formData, "frontImage");
   const backImage = getFile(formData, "backImage");
+  const video = parseCromoVideoFields(formData);
+
+  // Vídeos subidos para este alta: si no llega a guardarse, sobran.
+  const videoIds = video.ok
+    ? video.data.animated ? [video.data.frontId, video.data.backId] : []
+    : video.receivedIds;
+  const videoCfg = videoIds.length > 0 ? tryGetBunnyCromosConfig() : null;
+  const discardVideos = () =>
+    videoCfg ? discardUnusedCromoVideos(supabase, videoCfg, videoIds) : Promise.resolve();
 
   const validationErrors: string[] = parsed.ok ? [] : [...parsed.errors];
   if (!frontImage) validationErrors.push("Falta la imagen frontal.");
   if (!backImage) validationErrors.push("Falta la imagen del dorso.");
+  if (!video.ok) validationErrors.push(...video.errors);
+  else if (video.data.animated && !videoCfg) validationErrors.push(CROMO_VIDEOS_UNAVAILABLE);
 
-  if (!parsed.ok || !frontImage || !backImage) {
+  if (!parsed.ok || !frontImage || !backImage || !video.ok || validationErrors.length > 0) {
+    await discardVideos();
     return { ok: false, error: validationErrors.join("\n") };
   }
   const fields = parsed.data;
+  const animation = video.data;
+
+  if (animation.animated && videoCfg) {
+    const videoErrors = await verifyCromoVideos(videoCfg, [
+      { side: "front", id: animation.frontId },
+      { side: "back", id: animation.backId },
+    ]);
+    if (videoErrors.length > 0) {
+      await discardVideos();
+      return { ok: false, error: videoErrors.join("\n") };
+    }
+  }
 
   // Subida de imágenes a Storage. Si falla la segunda, limpiamos la primera.
   const paths = buildCromoImagePaths(fields.name);
 
   const upFront = await uploadCromoWebp(supabase, paths.front, frontImage);
   if (!upFront.ok) {
+    await discardVideos();
     return { ok: false, error: `Error subiendo frente: ${upFront.error}` };
   }
 
   const upBack = await uploadCromoWebp(supabase, paths.back, backImage);
   if (!upBack.ok) {
     await safeRemoveFromBucket([paths.front]);
+    await discardVideos();
     return { ok: false, error: `Error subiendo dorso: ${upBack.error}` };
   }
 
@@ -144,19 +188,42 @@ export async function createCromoAction(
 
   if (error) {
     await safeRemoveFromBucket([paths.front, paths.back]);
+    await discardVideos();
     return { ok: false, error: error.message };
   }
 
   if (isRpcFailure(data)) {
     await safeRemoveFromBucket([paths.front, paths.back]);
+    await discardVideos();
     return { ok: false, error: data.error };
   }
 
   if (!isRpcSuccessWith(data, "cromo_id", isNumber)) {
     await safeRemoveFromBucket([paths.front, paths.back]);
+    await discardVideos();
     return { ok: false, error: "Respuesta inesperada al crear cromo." };
   }
 
+  const cromoId = data.cromo_id;
+  let warning: string | undefined;
+
+  if (animation.animated) {
+    // Las dos columnas a la vez: el CHECK cromo_bunny_videos_pair exige
+    // las dos o ninguna.
+    const { error: videoError } = await supabase
+      .from("cromo")
+      .update({
+        front_bunny_video_id: animation.frontId,
+        back_bunny_video_id: animation.backId,
+      })
+      .eq("id", cromoId);
+    if (videoError) {
+      console.error(`cromo ${cromoId}: no se han podido guardar los vídeos:`, videoError);
+      await discardVideos();
+      warning = CREATED_WITHOUT_ANIMATION;
+    }
+  }
+
   revalidatePath("/staff/cromos");
-  return { ok: true, cromoId: data.cromo_id };
+  return warning ? { ok: true, cromoId, warning } : { ok: true, cromoId };
 }

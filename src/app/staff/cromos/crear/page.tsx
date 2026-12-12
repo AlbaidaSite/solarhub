@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireStaff } from "../../lib/auth";
+import { tryGetBunnyCromosConfig } from "@/lib/bunny/config";
 import StaffPageShell from "../../components/StaffPageShell";
 import CromoCreateForm from "./components/CromoCreateForm";
 
@@ -34,6 +35,7 @@ export default async function StaffCrearCromoPage() {
         categories={catRes.data ?? []}
         rarities={rarRes.data ?? []}
         artists={artRes.data ?? []}
+        animationAvailable={tryGetBunnyCromosConfig() !== null}
       />
     </StaffPageShell>
   );

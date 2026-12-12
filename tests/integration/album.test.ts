@@ -5,7 +5,7 @@
 // botones de la sección "Copias" del CromoModal salían desordenados. El
 // contrato es: siempre ascendente por copy_number.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createSupabaseStub } from "../fixtures/supabaseMock";
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -27,6 +27,8 @@ const cromoRow = {
   how_to_extended: null,
   front_img: "cromos/alfa.webp",
   back_img: "cromos/alfa-back.webp",
+  front_bunny_video_id: null as string | null,
+  back_bunny_video_id: null as string | null,
   cromo_labels: { has_owners: true, hide_til_registered: false, for_loukou: false },
   rarity: null,
   category: null,
@@ -89,5 +91,101 @@ describe("fetchAllCromos · orden de las copias del usuario", () => {
       { uniqueId: 20, copyNumber: 2, inTrade: false },
       { uniqueId: 70, copyNumber: 7, inTrade: true },
     ]);
+  });
+});
+
+// ─── Cromos animados: URLs de vídeo ───────────────────────────────────────────
+// Un cromo animado lleva tres URLs (anverso, anverso ligero y dorso) solo si
+// no está bloqueado, tiene los dos GUID y hay biblioteca de cromos. Sin
+// excepción por rol: el superusuario tampoco recibe vídeo de un bloqueado.
+
+const FRONT_GUID = "11111111-2222-4333-8444-555555555555";
+const BACK_GUID = "66666666-7777-4888-9999-000000000000";
+const CROMOS_ENV = {
+  BUNNY_CROMOS_LIBRARY_ID: "777",
+  BUNNY_CROMOS_API_KEY: "cromos-api",
+  BUNNY_CROMOS_CDN_HOSTNAME: "vz-cromos.b-cdn.net",
+};
+
+function stubSingle(row: typeof cromoRow & Record<string, unknown>, superuser = false) {
+  const stub = createSupabaseStub({
+    authUserId: "u-A",
+    rpc: {
+      is_loukou: { data: false, error: null },
+      is_superuser: { data: superuser, error: null },
+    },
+    from: {
+      cromo: { data: [row], error: null },
+      trade_unique: { data: [], error: null },
+      unique_ownership: { data: [], error: null },
+    },
+  });
+  vi.mocked(createSupabaseServerClient).mockResolvedValue(stub.client as never);
+  return stub;
+}
+
+const animatedRow = {
+  ...cromoRow,
+  front_bunny_video_id: FRONT_GUID,
+  back_bunny_video_id: BACK_GUID,
+};
+
+describe("fetchAllCromos · vídeos de los cromos animados", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("pide las dos columnas de vídeo en la misma consulta", async () => {
+    const stub = stubSingle(animatedRow);
+    await fetchAllCromos();
+    const select = stub.calls.from.find((c) => c.table === "cromo")!;
+    const columns = String(select.args[select.chain.indexOf("select")][0]);
+    expect(columns).toContain("front_bunny_video_id");
+    expect(columns).toContain("back_bunny_video_id");
+  });
+
+  it("animado y no bloqueado: las tres URLs", async () => {
+    for (const [k, v] of Object.entries(CROMOS_ENV)) vi.stubEnv(k, v);
+    stubSingle(animatedRow);
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0]).toMatchObject({
+      front_video: `https://vz-cromos.b-cdn.net/${FRONT_GUID}/original`,
+      front_video_album: `https://vz-cromos.b-cdn.net/${FRONT_GUID}/play_480p.mp4`,
+      back_video: `https://vz-cromos.b-cdn.net/${BACK_GUID}/original`,
+    });
+  });
+
+  it("bloqueado: sin URLs, también para el superusuario", async () => {
+    for (const [k, v] of Object.entries(CROMOS_ENV)) vi.stubEnv(k, v);
+    stubSingle(
+      {
+        ...animatedRow,
+        cromo_labels: { has_owners: false, hide_til_registered: false, for_loukou: false },
+      },
+      true,
+    );
+    const { cromos, isSuperuser } = await fetchAllCromos();
+    expect(isSuperuser).toBe(true);
+    expect(cromos[0]).toMatchObject({
+      isImageLocked: true,
+      front_video: null,
+      front_video_album: null,
+      back_video: null,
+    });
+  });
+
+  it("sin variables de la biblioteca de cromos: sin URLs", async () => {
+    for (const k of Object.keys(CROMOS_ENV)) vi.stubEnv(k, "");
+    stubSingle(animatedRow);
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].front_video).toBeNull();
+    expect(cromos[0].back_video).toBeNull();
+  });
+
+  it("cromo estático: sin URLs", async () => {
+    for (const [k, v] of Object.entries(CROMOS_ENV)) vi.stubEnv(k, v);
+    stubSingle({ ...cromoRow, front_bunny_video_id: null, back_bunny_video_id: null });
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].front_video_album).toBeNull();
   });
 });
