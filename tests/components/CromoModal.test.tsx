@@ -68,6 +68,7 @@ const baseCromo: CromoDetail = {
   how_to_extended: null,
   ownershipState: "owned",
   isImageLocked: false,
+  superuserOnly: false,
   firstAcquiredAt: null,
   userOwnedUniques: [{ uniqueId: 1, copyNumber: 1, inTrade: false }],
   front_img: "front.webp",

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Eye, EyeClosed, Filter, Search, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { Eye, EyeClosed, Filter, X } from "lucide-react";
 import AuroraField from "@/components/ui/AuroraField";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { getStorageUrl } from "@/lib/supabase/storage";
@@ -19,8 +20,8 @@ interface AlbumFiltersProps {
   onRarityChange: (id: number | null) => void;
   sortBy: SortBy;
   onSortChange: (sort: SortBy) => void;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
+  // Barra de búsqueda (AlbumSearchBar): se pinta en escritorio y en el panel móvil.
+  searchBar: ReactNode;
   isModalOpen: boolean;
   showAll: boolean;
   onShowAllToggle: () => void;
@@ -40,8 +41,7 @@ export default function AlbumFilters({
   onRarityChange,
   sortBy,
   onSortChange,
-  searchQuery,
-  onSearchChange,
+  searchBar,
   isModalOpen,
   showAll,
   onShowAllToggle,
@@ -133,17 +133,8 @@ export default function AlbumFilters({
             {rarityButtons}
           </div>
 
-          <div className="w-44 shrink-0">
-            <AuroraField
-              size="sm"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar"
-              aria-label="Buscar"
-              icon={<Search size={16} strokeWidth={2.5} />}
-              iconPosition="left"
-            />
+          <div className="w-52 shrink-0">
+            {searchBar}
           </div>
         </div>
       </div>
@@ -236,16 +227,7 @@ export default function AlbumFilters({
               <option value="name_desc">Nombre descendente</option>
             </AuroraField>
 
-            <AuroraField
-              size="sm"
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar"
-              aria-label="Buscar"
-              icon={<Search size={16} strokeWidth={2.5} />}
-              iconPosition="left"
-            />
+            {searchBar}
           </div>
         </div>
       </div>

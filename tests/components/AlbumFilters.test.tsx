@@ -31,8 +31,7 @@ function renderInMain() {
       onRarityChange={noop}
       sortBy="number"
       onSortChange={noop}
-      searchQuery=""
-      onSearchChange={noop}
+      searchBar={null}
       isModalOpen={false}
       showAll={false}
       onShowAllToggle={noop}

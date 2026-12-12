@@ -219,3 +219,77 @@ describe("fetchAllCromos · is_numberless", () => {
     expect(cromos[0].is_numberless).toBe(false);
   });
 });
+
+// ─── superuserOnly: cromos que solo se ven por ser superusuario ───────────────
+// Las reglas de visibilidad (RN-012/RN-013) dejan ver todo al superusuario.
+// La búsqueda por artista no, así que cada cromo lleva marcado si el usuario
+// lo ve solo gracias a ese rol.
+
+function stubVisibility(opts: {
+  labels: Partial<typeof cromoRow.cromo_labels>;
+  superuser: boolean;
+  loukou?: boolean;
+  everOwned?: boolean;
+}) {
+  const history = opts.everOwned
+    ? [{ date_acquired: "2026-01-01", unique_cromo: { cromo_id: 1 } }]
+    : [];
+  const stub = createSupabaseStub({
+    authUserId: "u-A",
+    rpc: {
+      is_loukou: { data: opts.loukou ?? false, error: null },
+      is_superuser: { data: opts.superuser, error: null },
+    },
+    from: {
+      cromo: {
+        data: [{ ...cromoRow, cromo_labels: { ...cromoRow.cromo_labels, ...opts.labels } }],
+        error: null,
+      },
+      trade_unique: { data: [], error: null },
+      unique_ownership: {
+        default: { data: [], error: null },
+        queue: [
+          { data: history, error: null },
+          { data: [], error: null },
+        ],
+      },
+    },
+  });
+  vi.mocked(createSupabaseServerClient).mockResolvedValue(stub.client as never);
+}
+
+describe("fetchAllCromos · superuserOnly", () => {
+  it("superusuario y hide_til_registered sin registrar: lo recibe marcado", async () => {
+    stubVisibility({ labels: { hide_til_registered: true }, superuser: true });
+    const { cromos } = await fetchAllCromos();
+    expect(cromos).toHaveLength(1);
+    expect(cromos[0].superuserOnly).toBe(true);
+  });
+
+  it("superusuario y hide_til_registered ya registrado: no está marcado", async () => {
+    stubVisibility({ labels: { hide_til_registered: true }, superuser: true, everOwned: true });
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].superuserOnly).toBe(false);
+  });
+
+  it("superusuario sin ser loukou y cromo for_loukou: lo recibe marcado", async () => {
+    stubVisibility({ labels: { for_loukou: true }, superuser: true });
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].superuserOnly).toBe(true);
+  });
+
+  it("superusuario loukou y cromo for_loukou: no está marcado", async () => {
+    stubVisibility({ labels: { for_loukou: true }, superuser: true, loukou: true });
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].superuserOnly).toBe(false);
+  });
+
+  it("usuario normal: los ocultos ni le llegan y el resto no está marcado", async () => {
+    stubVisibility({ labels: { hide_til_registered: true }, superuser: false });
+    expect((await fetchAllCromos()).cromos).toHaveLength(0);
+
+    stubVisibility({ labels: {}, superuser: false });
+    const { cromos } = await fetchAllCromos();
+    expect(cromos[0].superuserOnly).toBe(false);
+  });
+});
