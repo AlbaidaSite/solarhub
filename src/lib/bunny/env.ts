@@ -12,6 +12,16 @@ export const BUNNY_ENV = {
 
 export type BunnyEnvKey = keyof typeof BUNNY_ENV;
 
+// Biblioteca aparte para los vídeos de los cromos animados. Sin estas
+// variables la app funciona igual, con todos los cromos estáticos.
+export const BUNNY_CROMOS_ENV = {
+  libraryId: "BUNNY_CROMOS_LIBRARY_ID",
+  apiKey: "BUNNY_CROMOS_API_KEY",
+  cdnHostname: "BUNNY_CROMOS_CDN_HOSTNAME",
+} as const;
+
+export type BunnyCromosEnvKey = keyof typeof BUNNY_CROMOS_ENV;
+
 export class BunnyConfigError extends Error {
   readonly missing: string[];
   constructor(missing: string[]) {
@@ -21,18 +31,34 @@ export class BunnyConfigError extends Error {
   }
 }
 
-/** Devuelve las claves pedidas; lanza BunnyConfigError con todas las que falten. */
-export function parseBunnyEnv<K extends BunnyEnvKey>(
+function readEnvMap<M extends Record<string, string>, K extends keyof M>(
   env: Record<string, string | undefined>,
+  map: M,
   keys: readonly K[],
 ): Record<K, string> {
   const missing: string[] = [];
   const result = {} as Record<K, string>;
   for (const key of keys) {
-    const value = env[BUNNY_ENV[key]]?.trim();
-    if (!value) missing.push(BUNNY_ENV[key]);
+    const value = env[map[key]]?.trim();
+    if (!value) missing.push(map[key]);
     else result[key] = value;
   }
   if (missing.length > 0) throw new BunnyConfigError(missing);
   return result;
+}
+
+/** Devuelve las claves pedidas; lanza BunnyConfigError con todas las que falten. */
+export function parseBunnyEnv<K extends BunnyEnvKey>(
+  env: Record<string, string | undefined>,
+  keys: readonly K[],
+): Record<K, string> {
+  return readEnvMap(env, BUNNY_ENV, keys);
+}
+
+/** Igual que parseBunnyEnv, para la biblioteca de cromos. */
+export function parseBunnyCromosEnv<K extends BunnyCromosEnvKey>(
+  env: Record<string, string | undefined>,
+  keys: readonly K[],
+): Record<K, string> {
+  return readEnvMap(env, BUNNY_CROMOS_ENV, keys);
 }

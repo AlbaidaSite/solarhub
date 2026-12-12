@@ -59,3 +59,50 @@ describe("getBunnyConfig", () => {
     });
   });
 });
+
+// ─── Biblioteca de cromos animados ───────────────────────────────────────────
+// Opcional: sin sus variables la app sigue funcionando con todo estático,
+// así que tryGetBunnyCromosConfig() devuelve null en vez de lanzar.
+
+const CROMOS_ENV = {
+  BUNNY_CROMOS_LIBRARY_ID: "777",
+  BUNNY_CROMOS_API_KEY: "cromos-api",
+  BUNNY_CROMOS_CDN_HOSTNAME: "vz-cromos.b-cdn.net",
+};
+
+describe("configuración de la biblioteca de cromos", () => {
+  it("parseBunnyCromosEnv lista todas las que faltan", async () => {
+    const { parseBunnyCromosEnv } = await import("@/lib/bunny/env");
+    try {
+      parseBunnyCromosEnv({}, ["libraryId", "apiKey", "cdnHostname"]);
+      expect.unreachable();
+    } catch (err) {
+      expect((err as BunnyConfigError).missing).toEqual(Object.keys(CROMOS_ENV));
+    }
+  });
+
+  it("sin variables: tryGetBunnyCromosConfig() devuelve null sin lanzar", async () => {
+    for (const key of Object.keys(CROMOS_ENV)) vi.stubEnv(key, "");
+    const { tryGetBunnyCromosConfig, getBunnyCromosConfig } = await import("@/lib/bunny/config");
+    expect(tryGetBunnyCromosConfig()).toBeNull();
+    expect(() => getBunnyCromosConfig()).toThrow(BunnyConfigError);
+  });
+
+  it("con una sola que falte también es null (todo o nada)", async () => {
+    for (const [key, value] of Object.entries(CROMOS_ENV)) vi.stubEnv(key, value);
+    vi.stubEnv("BUNNY_CROMOS_CDN_HOSTNAME", " ");
+    const { tryGetBunnyCromosConfig } = await import("@/lib/bunny/config");
+    expect(tryGetBunnyCromosConfig()).toBeNull();
+  });
+
+  it("con las tres devuelve la configuración, independiente de la de los pins", async () => {
+    for (const key of Object.keys(FULL_ENV)) vi.stubEnv(key, "");
+    for (const [key, value] of Object.entries(CROMOS_ENV)) vi.stubEnv(key, value);
+    const { tryGetBunnyCromosConfig } = await import("@/lib/bunny/config");
+    expect(tryGetBunnyCromosConfig()).toEqual({
+      libraryId: "777",
+      apiKey: "cromos-api",
+      cdnHostname: "vz-cromos.b-cdn.net",
+    });
+  });
+});
