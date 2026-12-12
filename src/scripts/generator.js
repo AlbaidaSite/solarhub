@@ -17,6 +17,10 @@ const COLS = 4;
 const CIRCLE_COLOR = "#90713b";
 const GRADIENT_START = "#806845";
 const GRADIENT_END = "#b19159";
+// Ancho (px) con el que se exporta cada SVG del zip. El dibujo está en
+// unidades del viewBox y se escala entero (trazo incluido) a este ancho;
+// el alto sale de la proporción del viewBox.
+export const EXPORT_WIDTH = 268;
 
 /**
  * Convierte un code (smallint signed) en su representación bit-a-bit en
@@ -48,9 +52,12 @@ export function codeToBits(code) {
  * @returns {string}       Markup SVG completo.
  */
 export function generateGridSvg(bits) {
-  const width = COLS * CIRCLE_SIZE + 1;
-  const height = ROWS * CIRCLE_SIZE + 1;
-  const viewBox = `-1 -1 ${COLS * CIRCLE_SIZE + 2} ${ROWS * CIRCLE_SIZE + 2}`;
+  // 1 unidad de margen por lado para que el trazo (2) no se recorte.
+  const viewBoxWidth = COLS * CIRCLE_SIZE + 2;
+  const viewBoxHeight = ROWS * CIRCLE_SIZE + 2;
+  const viewBox = `-1 -1 ${viewBoxWidth} ${viewBoxHeight}`;
+  const width = EXPORT_WIDTH;
+  const height = Number(((EXPORT_WIDTH * viewBoxHeight) / viewBoxWidth).toFixed(2));
 
   const circles = bits
     .map((on, i) => {
