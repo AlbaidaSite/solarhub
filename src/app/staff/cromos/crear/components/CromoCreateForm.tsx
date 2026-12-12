@@ -74,7 +74,7 @@ export default function CromoCreateForm({
   const [allowMultiple, setAllowMultiple] = useState(false);
   const [forLoukou, setForLoukou] = useState(false);
   const [isNumberless, setIsNumberless] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  const [hideTilRegistered, setHideTilRegistered] = useState(false);
 
   // Estado de generación / creación. Los codes se guardan como strings
   // para permitir edición libre (incluido "-" intermedio). Se parsean a
@@ -189,7 +189,7 @@ export default function CromoCreateForm({
     fd.append("allowMultiple", allowMultiple ? "true" : "false");
     fd.append("forLoukou", forLoukou ? "true" : "false");
     fd.append("isNumberless", isNumberless ? "true" : "false");
-    fd.append("hidden", hidden ? "true" : "false");
+    fd.append("hideTilRegistered", hideTilRegistered ? "true" : "false");
     fd.append("artistIds", JSON.stringify(artistIds));
     fd.append("codes", JSON.stringify(finalCodes));
     fd.append("frontImage", frontImage!);
@@ -379,8 +379,8 @@ export default function CromoCreateForm({
           <label className="inline-flex items-center gap-2 text-sm text-white/80 cursor-pointer">
             <input
               type="checkbox"
-              checked={hidden}
-              onChange={(e) => setHidden(e.target.checked)}
+              checked={hideTilRegistered}
+              onChange={(e) => setHideTilRegistered(e.target.checked)}
               className="size-4 rounded accent-amber-300 cursor-pointer"
             />
             Oculto? <span className="text-white/40 text-xs">(hide_til_registered)</span>

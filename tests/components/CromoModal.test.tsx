@@ -30,6 +30,7 @@ vi.mock("next/image", () => ({
       onContextMenu?: (e: React.MouseEvent) => void;
     };
     return (
+      // eslint-disable-next-line @next/next/no-img-element
       <img
         src={src}
         alt={alt}

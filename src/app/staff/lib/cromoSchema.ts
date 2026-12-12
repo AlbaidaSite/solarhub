@@ -25,6 +25,8 @@ export interface CromoFields {
   forLoukou: boolean;
   // Sin número visible para los usuarios; `number` sigue ordenando el álbum.
   isNumberless: boolean;
+  // Invisible en el álbum hasta que el usuario registre una copia (RN-013).
+  hideTilRegistered: boolean;
   artistIds: number[];
   codes: number[];
 }
@@ -55,6 +57,7 @@ export function parseCromoFields(formData: FormData): ParseResult<CromoFields> {
   const allowMultiple = getBool(formData, "allowMultiple");
   const forLoukou = getBool(formData, "forLoukou");
   const isNumberless = getBool(formData, "isNumberless");
+  const hideTilRegistered = getBool(formData, "hideTilRegistered");
 
   if (!name) errors.push("El nombre es obligatorio.");
   if (!Number.isInteger(number) || number <= 0) errors.push("Número inválido.");
@@ -98,6 +101,7 @@ export function parseCromoFields(formData: FormData): ParseResult<CromoFields> {
       allowMultiple,
       forLoukou,
       isNumberless,
+      hideTilRegistered,
       artistIds: artistIds!,
       codes: codes!,
     },

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Globe from "react-globe.gl";
+import Globe, { type GlobeMethods } from "react-globe.gl";
 import { Plus } from "lucide-react";
 import { getPinDetailAction } from "../actions";
 import PinModal from "./PinModal";
@@ -173,7 +173,7 @@ function pinScaleForAltitude(alt: number): number {
 
 export default function GlobeClient({ pins, stickers }: GlobeClientProps) {
   const router = useRouter();
-  const globeEl = useRef<any>(null);
+  const globeEl = useRef<GlobeMethods | undefined>(undefined);
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<TooltipState>({
     visible: false,
@@ -572,11 +572,6 @@ export default function GlobeClient({ pins, stickers }: GlobeClientProps) {
           if (ctx) {
             ctx.clearColor(0, 0, 0, 0);
           }
-        }
-
-        // Acceder al renderer de Three.js si es posible
-        if (globeEl.current._renderer) {
-          globeEl.current._renderer.setClearColor(0x000000, 0);
         }
       }
     };

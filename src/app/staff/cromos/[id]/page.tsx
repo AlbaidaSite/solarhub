@@ -104,6 +104,7 @@ export default async function StaffEditCromoPage({
           allowMultiple: cromo.cromo_labels?.allow_multiple_users ?? false,
           forLoukou: cromo.cromo_labels?.for_loukou ?? false,
           isNumberless: cromo.cromo_labels?.is_numberless ?? false,
+          hideTilRegistered: cromo.cromo_labels?.hide_til_registered ?? false,
           artistIds: cromo.cromo_artist.map((ca) => ca.artist_id),
           frontImgPath: cromo.front_img,
           backImgPath: cromo.back_img,

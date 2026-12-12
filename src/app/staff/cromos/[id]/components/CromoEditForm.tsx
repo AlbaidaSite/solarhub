@@ -34,6 +34,7 @@ interface InitialValues {
   allowMultiple: boolean;
   forLoukou: boolean;
   isNumberless: boolean;
+  hideTilRegistered: boolean;
   artistIds: number[];
   frontImgPath: string;
   backImgPath: string;
@@ -106,6 +107,7 @@ export default function CromoEditForm({
   const [allowMultiple, setAllowMultiple] = useState(initial.allowMultiple);
   const [forLoukou, setForLoukou]     = useState(initial.forLoukou);
   const [isNumberless, setIsNumberless] = useState(initial.isNumberless);
+  const [hideTilRegistered, setHideTilRegistered] = useState(initial.hideTilRegistered);
 
   // ── Estado de códigos ─────────────────────────────────────────────────────
   const [codes, setCodes] = useState<string[]>(initialCodes);
@@ -210,6 +212,7 @@ export default function CromoEditForm({
     fd.append("allowMultiple", allowMultiple ? "true" : "false");
     fd.append("forLoukou", forLoukou ? "true" : "false");
     fd.append("isNumberless", isNumberless ? "true" : "false");
+    fd.append("hideTilRegistered", hideTilRegistered ? "true" : "false");
     fd.append("artistIds", JSON.stringify(artistIds));
     fd.append("codes", JSON.stringify(finalCodes));
     fd.append("currentFrontPath", initial.frontImgPath);
@@ -323,6 +326,11 @@ export default function CromoEditForm({
             <input type="checkbox" checked={isNumberless} onChange={(e) => setIsNumberless(e.target.checked)}
               className="size-4 rounded accent-amber-300 cursor-pointer" />
             Sin número? <span className="text-white/40 text-xs">(is_numberless)</span>
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm text-white/80 cursor-pointer">
+            <input type="checkbox" checked={hideTilRegistered} onChange={(e) => setHideTilRegistered(e.target.checked)}
+              className="size-4 rounded accent-amber-300 cursor-pointer" />
+            Oculto? <span className="text-white/40 text-xs">(hide_til_registered)</span>
           </label>
         </div>
       </div>

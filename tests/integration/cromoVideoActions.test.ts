@@ -7,8 +7,8 @@
 //
 // Supabase stubbeado y la API de Bunny detrás de un fetch mockeado. Los GUID
 // no pasan por las RPC create_cromo_full / update_cromo_full: se guardan con
-// un único UPDATE aparte de las dos columnas. Al final, la etiqueta
-// is_numberless, que sí va en las RPC.
+// un único UPDATE aparte de las dos columnas. Al final, las etiquetas
+// is_numberless y hide_til_registered, que sí van en las RPC.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createSupabaseStub, type StubResult } from "../fixtures/supabaseMock";
@@ -458,30 +458,37 @@ describe("discardCromoVideosAction", () => {
   });
 });
 
-// ─── Etiqueta is_numberless ───────────────────────────────────────────────────
-// Va en las dos RPC (p_is_numberless); sin el campo en el form, false.
+// ─── Etiquetas is_numberless y hide_til_registered ────────────────────────────
+// Van en las dos RPC (p_is_numberless, p_hide_til_registered); sin el campo
+// en el formulario, false.
 
-describe("is_numberless en create/update_cromo_full", () => {
+describe("etiquetas en create/update_cromo_full", () => {
   const rpcArgs = (stub: ReturnType<typeof createSupabaseStub>, name: string) =>
     stub.calls.rpc.find((c) => c.name === name)!.args as Record<string, unknown>;
 
-  it("alta: pasa p_is_numberless del formulario", async () => {
+  it("alta: pasa p_is_numberless y p_hide_til_registered del formulario", async () => {
     const stub = mockStaff({
       rpc: { create_cromo_full: { data: { ok: true, cromo_id: 42 }, error: null } },
     });
-    await createCromoAction(cromoForm({ isNumberless: "true" }));
-    expect(rpcArgs(stub, "create_cromo_full").p_is_numberless).toBe(true);
+    await createCromoAction(cromoForm({ isNumberless: "true", hideTilRegistered: "true" }));
+    expect(rpcArgs(stub, "create_cromo_full")).toMatchObject({
+      p_is_numberless: true,
+      p_hide_til_registered: true,
+    });
   });
 
-  it("alta sin el campo: p_is_numberless false", async () => {
+  it("alta sin los campos: los dos a false", async () => {
     const stub = mockStaff({
       rpc: { create_cromo_full: { data: { ok: true, cromo_id: 42 }, error: null } },
     });
     await createCromoAction(cromoForm());
-    expect(rpcArgs(stub, "create_cromo_full").p_is_numberless).toBe(false);
+    expect(rpcArgs(stub, "create_cromo_full")).toMatchObject({
+      p_is_numberless: false,
+      p_hide_til_registered: false,
+    });
   });
 
-  it("edición: pasa p_is_numberless y mantiene p_number", async () => {
+  it("edición: pasa las dos etiquetas y mantiene p_number", async () => {
     const stub = mockStaff({
       rpc: { update_cromo_full: { data: { ok: true }, error: null } },
       from: { cromo: { default: { data: { front_bunny_video_id: null, back_bunny_video_id: null }, error: null } } },
@@ -490,11 +497,21 @@ describe("is_numberless en create/update_cromo_full", () => {
       7,
       3,
       cromoForm(
-        { isNumberless: "true", number: "27", currentFrontPath: "cromos/a.webp", currentBackPath: "cromos/b.webp" },
+        {
+          isNumberless: "true",
+          hideTilRegistered: "true",
+          number: "27",
+          currentFrontPath: "cromos/a.webp",
+          currentBackPath: "cromos/b.webp",
+        },
         false,
       ),
     );
     expect(result).toEqual({ ok: true });
-    expect(rpcArgs(stub, "update_cromo_full")).toMatchObject({ p_is_numberless: true, p_number: 27 });
+    expect(rpcArgs(stub, "update_cromo_full")).toMatchObject({
+      p_is_numberless: true,
+      p_hide_til_registered: true,
+      p_number: 27,
+    });
   });
 });

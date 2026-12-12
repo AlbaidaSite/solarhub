@@ -55,7 +55,12 @@ function mp4(name: string, fixture: string): File {
 }
 
 function renderForm(
-  opts: { frontVideoId?: string | null; backVideoId?: string | null; available?: boolean } = {},
+  opts: {
+    frontVideoId?: string | null;
+    backVideoId?: string | null;
+    available?: boolean;
+    hideTilRegistered?: boolean;
+  } = {},
 ) {
   return render(
     <CromoEditForm
@@ -74,6 +79,7 @@ function renderForm(
         allowMultiple: false,
         forLoukou: false,
         isNumberless: false,
+        hideTilRegistered: opts.hideTilRegistered ?? false,
         artistIds: [],
         frontImgPath: "cromos/alfa.webp",
         backImgPath: "cromos/alfa-back.webp",
@@ -261,5 +267,25 @@ describe("Formulario de cromo · quitar la animación", () => {
     await userEvent.click(saveButton());
     await waitFor(() => expect(updateCromoAction).toHaveBeenCalledTimes(1));
     expect(sentForm().get("animated")).toBe("false");
+  });
+});
+
+describe("Formulario de cromo · etiquetas", () => {
+  it("carga «Oculto?» de la base de datos y lo envía al guardar", async () => {
+    renderForm({ hideTilRegistered: true });
+    expect(screen.getByRole("checkbox", { name: /Oculto\?/ })).toBeChecked();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(updateCromoAction).toHaveBeenCalledTimes(1));
+    expect(sentForm().get("hideTilRegistered")).toBe("true");
+  });
+
+  it("desmarcar «Oculto?» y marcar «Sin número?» se envían al guardar", async () => {
+    renderForm({ hideTilRegistered: true });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Oculto\?/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Sin número\?/ }));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(updateCromoAction).toHaveBeenCalledTimes(1));
+    expect(sentForm().get("hideTilRegistered")).toBe("false");
+    expect(sentForm().get("isNumberless")).toBe("true");
   });
 });
