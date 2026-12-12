@@ -30,7 +30,7 @@ interface CromoQueryRow {
   } | null;
   rarity: { id: number; name: string; icon_path: string } | null;
   category: { id: number; name: string; icon_path: string; order_number: number } | null;
-  cromo_artist: Array<{ artist: { name: string; url: string | null } | null }>;
+  cromo_artist: Array<{ artist: { id: number; name: string; url: string | null } | null }>;
 }
 
 const CROMO_SELECT = `id, name, number, variant, description, copies, how_to, how_to_extended, front_img, back_img,
@@ -38,7 +38,7 @@ const CROMO_SELECT = `id, name, number, variant, description, copies, how_to, ho
   cromo_labels:labels_id(has_owners, hide_til_registered, for_loukou, is_numberless),
   rarity:rarity_id(id, name, icon_path),
   category:category_id(id, name, icon_path, order_number),
-  cromo_artist(artist:artist_id(name, url))`;
+  cromo_artist(artist:artist_id(id, name, url))`;
 
 // ─── Ownership state ─────────────────────────────────────────────────────────
 
@@ -73,6 +73,7 @@ function mapToDetail(
   ownedUniques: OwnedUnique[],
   everOwnedEntry: { firstAcquiredAt: string } | undefined,
   cdnHostname: string | null,
+  isUserLoukou: boolean,
 ): CromoDetail {
   const labels = c.cromo_labels!;
   const hasEverOwned = everOwnedEntry !== undefined;
@@ -93,6 +94,8 @@ function mapToDetail(
     how_to_extended: c.how_to_extended,
     ownershipState: computeOwnershipState(ownedUniques, hasEverOwned),
     isImageLocked,
+    // Las mismas reglas del álbum, pero sin la excepción de superusuario.
+    superuserOnly: !isVisibleInAlbum(labels, hasEverOwned, isUserLoukou, false),
     firstAcquiredAt: everOwnedEntry?.firstAcquiredAt ?? null,
     userOwnedUniques: ownedUniques,
     front_img: getStorageUrl(c.front_img),
@@ -112,7 +115,7 @@ function mapToDetail(
       : null,
     artists: c.cromo_artist
       .map((ca) => ca.artist)
-      .filter((a): a is { name: string; url: string | null } => a !== null),
+      .filter((a): a is { id: number; name: string; url: string | null } => a !== null),
   };
 }
 
@@ -253,7 +256,9 @@ export async function fetchAllCromos(): Promise<{ cromos: CromoDetail[]; isSuper
       if (!c.cromo_labels) return false;
       return isVisibleInAlbum(c.cromo_labels, everOwnedMap.has(c.id), loukou, superuser);
     })
-    .map((c) => mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id), cdnHostname));
+    .map((c) =>
+      mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id), cdnHostname, loukou),
+    );
 
   return { cromos, isSuperuser: superuser };
 }
@@ -279,7 +284,9 @@ export async function fetchCromoWithNeighbors(
         if (!c.cromo_labels) return false;
         return isVisibleInAlbum(c.cromo_labels, everOwnedMap.has(c.id), loukou, superuser);
       })
-      .map((c) => mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id), cdnHostname)),
+      .map((c) =>
+        mapToDetail(c, ownedMap.get(c.id) ?? [], everOwnedMap.get(c.id), cdnHostname, loukou),
+      ),
   );
 
   const albumIdx = albumList.findIndex((c) => c.id === parsed.id);

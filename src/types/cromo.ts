@@ -73,6 +73,11 @@ export interface CromoDetail {
   ownershipState: CromoOwnershipState;
   // true cuando has_owners=false: muestra locked.webp en lugar de la imagen real
   isImageLocked: boolean;
+  // true si el usuario solo ve este cromo por ser superusuario: un
+  // hide_til_registered que no ha registrado o un for_loukou sin ser loukou.
+  // La búsqueda por artista lo deja fuera. Para los demás usuarios siempre es
+  // false: a ellos esos cromos ni les llegan.
+  superuserOnly: boolean;
   // Fecha de la primera vez que el usuario obtuvo este cromo (null si nunca lo ha tenido)
   firstAcquiredAt: string | null;
   // Uniques que el usuario logueado posee actualmente de este cromo.
@@ -80,7 +85,7 @@ export interface CromoDetail {
   userOwnedUniques: OwnedUnique[];
   rarity: { id: number; name: string; icon_path: string } | null;
   category: { id: number; name: string; icon_path: string; order_number: number } | null;
-  artists: Array<{ name: string; url: string | null }>;
+  artists: Array<{ id: number; name: string; url: string | null }>;
 }
 
 export interface User {

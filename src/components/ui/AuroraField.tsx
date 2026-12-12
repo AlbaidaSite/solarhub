@@ -30,6 +30,9 @@ type CommonProps = {
   iconPosition?: IconPosition;
   onIconClick?: () => void;
   iconAriaLabel?: string;
+  // Contenido extra dentro del campo, tras el input y el icono derecho
+  // (p. ej. un botón que cambia el modo de búsqueda).
+  trailing?: ReactNode;
   error?: string;
   containerClassName?: string;
   size?: FieldSize;
@@ -56,6 +59,7 @@ type AuroraFieldProps = InputProps | SelectProps;
  * - Fields with a native picker (date, time…) open it on click, anywhere
  * - `iconPosition` ('right' default | 'left') puts the icon before or after the field
  * - `size` ('md' default | 'sm' compact)
+ * - `trailing` adds extra content at the end of the field (e.g. a toggle button)
  */
 const AuroraField = forwardRef<
   HTMLInputElement | HTMLSelectElement,
@@ -69,6 +73,7 @@ const AuroraField = forwardRef<
     iconPosition = "right",
     onIconClick,
     iconAriaLabel,
+    trailing,
     error,
     containerClassName = "",
     id,
@@ -201,6 +206,8 @@ const AuroraField = forwardRef<
           {resolvedIcon && iconPosition === "right" && (
             <IconButton onActivate={handleIconClick} ariaLabel={iconAriaLabel}>{resolvedIcon}</IconButton>
           )}
+
+          {trailing}
         </div>
 
         {/* Underline: thin on left, thick on right (right-triangle wedge) */}
