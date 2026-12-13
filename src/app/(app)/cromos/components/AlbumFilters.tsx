@@ -108,7 +108,12 @@ export default function AlbumFilters({
     <>
       {/* Desktop (≥ nav 650px): categorías centradas; debajo: sort | rarezas | búsqueda */}
       <div className="hidden nav:block px-4 pt-2 pb-6">
-        <div className="flex flex-wrap justify-center gap-3">
+        {/* En los laterales están los botones absolutos de AlbumGrid y page.tsx
+            (48px): mx-11 más el px-4 de fuera los libra y deja el mismo hueco
+            que entre categorías. Sin wrap, cuando no caben, los botones encogen
+            a lo ancho y el icono (object-contain) se reduce sin deformarse. El
+            alto se mantiene para que la fila de abajo no suba hasta tocarlos. */}
+        <div className="mx-11 flex justify-center gap-3">
           {categoryButtons}
         </div>
 
@@ -133,7 +138,7 @@ export default function AlbumFilters({
             {rarityButtons}
           </div>
 
-          <div className="w-52 shrink-0">
+          <div className="w-40 shrink-0">
             {searchBar}
           </div>
         </div>
