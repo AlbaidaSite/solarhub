@@ -153,6 +153,14 @@ export default function AlbumSearchBar({
         icon={isArtistMode ? <Brush size={16} strokeWidth={2.5} /> : <Search size={16} strokeWidth={2.5} />}
         iconPosition="left"
         trailing={toggleButton}
+        // «Buscar por artista» no cabe a 14px en la barra de escritorio: baja a
+        // 12px y, con el campo vacío, se quita el hueco que reserva el navegador
+        // para la X de borrar (vuelve al escribir).
+        className={
+          isArtistMode
+            ? "placeholder:text-xs [&:placeholder-shown::-webkit-search-cancel-button]:hidden"
+            : ""
+        }
         {...(isArtistMode && {
           role: "combobox",
           "aria-autocomplete": "list" as const,
