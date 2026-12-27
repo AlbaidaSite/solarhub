@@ -317,7 +317,7 @@ async function getEventEditPermission(
     .from("event")
     .select("user_id")
     .eq("id", eventId)
-    .maybeSingle<{ user_id: string }>();
+    .maybeSingle<{ user_id: string | null }>();
 
   if (!event) return { isOwner: false, isStaff: false };
 

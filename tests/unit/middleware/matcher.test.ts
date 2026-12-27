@@ -13,6 +13,11 @@ describe("middleware · matcher", () => {
     expect(matcher.test("/api/webhooks/bunny")).toBe(false);
   });
 
+  it("deja pública la política de privacidad", () => {
+    expect(matcher.test("/privacidad")).toBe(false);
+    expect(matcher.test("/privacidad/otra")).toBe(true);
+  });
+
   it.each(["/", "/mapa", "/mapa/nueva", "/api/webhooks/bunny-otro", "/api/webhooks/otro"])(
     "sigue protegiendo %s",
     (path) => {

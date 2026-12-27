@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireStaff } from "./lib/auth";
 import StaffBackButton from "./components/StaffBackButton";
+import PendingBadge from "@/components/ui/PendingBadge";
 import { MENU_ITEMS } from "@/constants/navigation";
 
 export const metadata: Metadata = {
@@ -10,7 +11,9 @@ export const metadata: Metadata = {
 };
 
 export default async function StaffPage() {
-  await requireStaff();
+  const supabase = await requireStaff();
+  const { data: deletions } = await supabase.rpc("get_pending_deletions_staff");
+  const deletionCount = deletions?.length ?? 0;
 
   return (
     <div className="relative w-full min-h-full p-6 flex flex-col gap-8">
@@ -35,7 +38,7 @@ export default async function StaffPage() {
             <Link
               key={item.href}
               href={staffHref}
-              className="aspect-3/4 flex flex-col items-center justify-center gap-4 rounded-2xl border border-white/20 bg-white/5 hover:bg-white/10 hover:border-amber-300/50 transition-all duration-200 group"
+              className="relative aspect-3/4 flex flex-col items-center justify-center gap-4 rounded-2xl border border-white/20 bg-white/5 hover:bg-white/10 hover:border-amber-300/50 transition-all duration-200 group"
             >
               <Icon
                 size={48}
@@ -45,6 +48,11 @@ export default async function StaffPage() {
               <span className="text-base xl:text-lg 2xl:text-xl font-bold text-white/80 group-hover:text-amber-300 transition-colors duration-200">
                 {item.label}
               </span>
+              {item.href === "/perfil" && (
+                <span className="absolute top-3 right-3">
+                  <PendingBadge count={deletionCount} label="solicitudes de borrado pendientes" />
+                </span>
+              )}
             </Link>
           );
         })}

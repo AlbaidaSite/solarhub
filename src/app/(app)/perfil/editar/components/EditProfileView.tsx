@@ -16,6 +16,7 @@ import CornerButton from "@/components/ui/CornerButton";
 import { preventEnterSubmit } from "@/lib/preventEnterSubmit";
 import { supabase } from "@/lib/supabase/client";
 import { deactivateAccountAction } from "../../actions";
+import DeletionRequestSection, { type PendingDeletion } from "./DeletionRequestSection";
 
 type Section = "email" | "username" | "password";
 
@@ -38,9 +39,13 @@ type DeactivateStep = "confirm1" | "confirm2";
 export default function EditProfileView({
   currentEmail,
   currentUsername,
+  pendingDeletion,
+  isSuperuser,
 }: {
   currentEmail: string;
   currentUsername: string;
+  pendingDeletion: PendingDeletion | null;
+  isSuperuser: boolean;
 }) {
   const [section, setSection] = useState<Section>("email");
   const [deactivateStep, setDeactivateStep] = useState<DeactivateStep | null>(null);
@@ -101,6 +106,10 @@ export default function EditProfileView({
           <TriangleAlert size={14} />
           Desactivar cuenta
         </button>
+        <DeletionRequestSection pending={pendingDeletion} isSuperuser={isSuperuser} />
+        <Link href="/privacidad" className="text-sm text-white/60 underline hover:text-white">
+          Política de privacidad
+        </Link>
       </div>
 
       {/* Deactivation modal */}
@@ -120,8 +129,8 @@ export default function EditProfileView({
                 </p>
                 <p className="text-white/70 text-sm text-center leading-relaxed">
                   Esta acción <strong className="text-white">solo desactiva tu cuenta</strong>, no la elimina.
-                  Tus datos se conservarán. Si deseas borrar tu cuenta permanentemente,
-                  deberás solicitarlo a un administrador en persona.
+                  Tus datos se conservarán. Si quieres que los borremos para siempre,
+                  usa «Solicitar borrado de mis datos».
                 </p>
                 <div className="flex gap-3">
                   <button

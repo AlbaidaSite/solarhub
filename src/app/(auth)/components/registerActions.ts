@@ -1,6 +1,6 @@
 "use server";
 
-import { createSupabaseAdminClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient, createSupabaseStatelessClient } from "@/lib/supabase/server";
 import { DEFAULT_AVATAR_PATH } from "@/lib/supabase/storage";
 
 export type EmailStatus =
@@ -118,20 +118,42 @@ export type ReRegisterResult =
   | { ok: true }
   | { ok: false; error: string };
 
+/**
+ * Renueva la solicitud de una cuenta desactivada. Se llama sin sesión, así
+ * que hay que demostrar que la cuenta es propia con su contraseña actual:
+ * sin eso, bastaba con saber un correo para cambiarle la contraseña a otro.
+ */
 export async function reRegisterAction(
   email: string,
+  currentPassword: string,
   password: string,
   username: string,
   message: string | null,
 ): Promise<ReRegisterResult> {
   const admin = createSupabaseAdminClient();
 
-  // Resolve user_id from email
-  const { data: userId, error: idErr } = await admin.rpc(
-    "get_user_id_by_email",
-    { p_email: email },
-  );
-  if (idErr || !userId) return { ok: false, error: "No se encontró la cuenta." };
+  // Solo cuentas desactivadas y sin solicitud pendiente: nunca una activa.
+  const { data: status } = await admin.rpc("get_email_registration_status", {
+    p_email: email,
+  });
+  if (status !== "can_reregister") {
+    return { ok: false, error: "No se puede renovar la solicitud de este correo." };
+  }
+
+  const authClient = createSupabaseStatelessClient();
+  const { data: signedIn, error: signInErr } = await authClient.auth.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (signInErr || !signedIn.user) {
+    return {
+      ok: false,
+      error:
+        "La contraseña actual no es correcta. Si no la recuerdas, habla con un administrador.",
+    };
+  }
+  const userId = signedIn.user.id;
+  await authClient.auth.signOut({ scope: "local" });
 
   // Check username availability (excluding the same user's current username)
   const { data: unameTaken } = await admin.rpc("username_exists", {
