@@ -9,7 +9,7 @@ export const MIN_AGE = 14;
 // ningún comentario ni test. Para cambiarlos: encodeHidden(texto) da la lista
 // nueva.
 const CONTROLLER_CODES = [176, 191, 163, 175, 143, 156, 212, 67, 196, 210, 248, 213, 171, 235, 20, 21, 14, 26, 14, 18];
-const EMAIL_CODES = [125, 102, 97, 213, 152, 132, 135, 178, 191, 145, 168, 182, 212, 199, 207, 203, 207, 234, 185, 228, 239, 24, 17, 0, 10, 14, 40];
+const EMAIL_CODES = [122, 127, 106, 44, 151, 157, 140, 139, 184, 152, 179, 175, 180, 151, 211, 200, 198, 212, 234, 188, 233, 241, 21, 4, 14, 4, 14, 41];
 
 const mask = (i: number) => (0x5a + i * 7) % 256;
 
