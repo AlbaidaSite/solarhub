@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import AuroraField from "@/components/ui/AuroraField";
 import CornerButton from "@/components/ui/CornerButton";
+import RegisterPrivacyNotice from "@/components/legal/RegisterPrivacyNotice";
 import {
   checkEmailStatusAction,
   reRegisterAction,
@@ -39,6 +40,7 @@ export default function RegisterRequestForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [message, setMessage] = useState("");
@@ -127,6 +129,7 @@ export default function RegisterRequestForm() {
 
     const result = await reRegisterAction(
       email,
+      currentPassword,
       password,
       username,
       message.trim() || null,
@@ -168,7 +171,7 @@ export default function RegisterRequestForm() {
             Renovar solicitud
           </h2>
           <p className="text-zinc-400 text-sm text-center leading-relaxed">
-            Tu cuenta está desactivada. Actualiza tu usuario y envía una nueva solicitud.
+            Tu cuenta está desactivada. Confirma que es tuya con la contraseña que tenías, elige tu usuario y envía una nueva solicitud. A partir de ahora entrarás con la contraseña que acabas de escribir.
           </p>
           <button
             type="button"
@@ -180,9 +183,22 @@ export default function RegisterRequestForm() {
         </div>
 
         <AuroraField
+          type={showPassword ? "text" : "password"}
+          name="currentPassword"
+          placeholder="Contraseña anterior"
+          icon={showPassword ? <EyeClosed size={20} strokeWidth={2.5} /> : <Eye size={20} strokeWidth={2.5} />}
+          onIconClick={() => setShowPassword((s) => !s)}
+          iconAriaLabel={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          required
+        />
+
+        <AuroraField
           type="text"
           name="username"
-          placeholder="Nuevo usuario"
+          placeholder="Usuario"
           icon={<AtSign size={20} strokeWidth={2.5} />}
           autoComplete="username"
           value={username}
@@ -207,6 +223,8 @@ export default function RegisterRequestForm() {
             className="w-full bg-transparent border border-white/30 rounded-lg p-3 text-base font-medium text-white placeholder:text-white/50 focus:outline-none focus:border-amber-300 transition-colors resize-none"
           />
         </div>
+
+        <RegisterPrivacyNotice />
 
         {error && <p className="text-chip text-red-400 text-sm">{error}</p>}
 
@@ -277,6 +295,8 @@ export default function RegisterRequestForm() {
             className="w-full bg-transparent border border-white/30 rounded-lg p-3 text-base font-medium text-white placeholder:text-white/50 focus:outline-none focus:border-amber-300 transition-colors resize-none"
           />
         </div>
+
+        <RegisterPrivacyNotice />
 
         {error && <p className="text-chip text-red-400 text-sm">{error}</p>}
 

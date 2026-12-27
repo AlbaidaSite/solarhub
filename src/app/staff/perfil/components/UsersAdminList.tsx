@@ -1,16 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { IdCard, Power, PowerOff, Shield, Leaf, Sun } from "lucide-react";
+import { IdCard, Power, PowerOff, Shield, Leaf, Sun, UserX } from "lucide-react";
 import AdminTable, { type ColumnDef } from "../../components/AdminTable";
 import { RowActions } from "../../components/RowActions";
 import StaffSearchBar from "../../components/StaffSearchBar";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { matchesSearch } from "@/lib/searchText";
 import {
   updateUserCredentialsAction,
   setUserActiveAction,
   type CredentialFlags,
 } from "../actions";
+import { formatDeletionDate } from "@/lib/accountDeletion";
+import type { DeniedRequests } from "../lib/deniedRequests";
+import { registerDeletionRequestAction } from "../deletionActions";
 
 export interface UserRow {
   user_id: string;
@@ -58,6 +62,7 @@ function FilterChip({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
         active
@@ -313,13 +318,47 @@ function PowerPopup({
   );
 }
 
+// ─── Popup para registrar una solicitud de borrado ──────────────────────────
+
+function RegisterDeletionPopup({ user, onClose }: { user: UserRow; onClose: () => void }) {
+  const [step, setStep] = useState<"confirm1" | "confirm2">("confirm1");
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const handleConfirm = () => {
+    setError(null);
+    startTransition(async () => {
+      const res = await registerDeletionRequestAction(user.user_id);
+      if (res.ok) onClose();
+      else setError(res.error);
+    });
+  };
+
+  return (
+    <ConfirmDialog
+      step={step}
+      step1Message={`¿Registrar que @${user.username} ha pedido borrar sus datos? Si lo pidió por correo, comprueba que el mensaje viene del correo de la cuenta.`}
+      step2Message="Aparecerá en las solicitudes de borrado con 30 días de plazo. Todavía no se borra nada."
+      confirmLabel="Registrar"
+      pendingLabel="Registrando…"
+      isPending={isPending}
+      error={error}
+      onAdvance={() => setStep("confirm2")}
+      onConfirm={handleConfirm}
+      onCancel={onClose}
+    />
+  );
+}
+
 // ─── Componente principal ───────────────────────────────────────────────────
 
 export default function UsersAdminList({
   rows: initial,
+  deniedRequests = {},
   isSuperuser,
 }: {
   rows: UserRow[];
+  deniedRequests?: DeniedRequests;
   isSuperuser: boolean;
 }) {
   const [rows, setRows] = useState<UserRow[]>(initial);
@@ -328,9 +367,11 @@ export default function UsersAdminList({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [filterLoukou, setFilterLoukou] = useState(false);
   const [filterGarden, setFilterGarden] = useState(false);
+  const [showDenied, setShowDenied] = useState(false);
 
   const [credUser, setCredUser] = useState<UserRow | null>(null);
   const [powerUser, setPowerUser] = useState<UserRow | null>(null);
+  const [deletionUser, setDeletionUser] = useState<UserRow | null>(null);
 
   const updateRow = (userId: string, patch: Partial<UserRow>) =>
     setRows((prev) =>
@@ -340,21 +381,45 @@ export default function UsersAdminList({
   const toggleStatus = (s: StatusFilter) =>
     setStatusFilter((prev) => (prev === s ? "all" : s));
 
-  const visible = applyFilters(
-    rows,
+  // Reactivar una cuenta la saca de las denegadas.
+  const isDenied = (r: UserRow) => !r.is_active && r.user_id in deniedRequests;
+  const deniedRows = rows.filter(isDenied);
+
+  const visibleUsers = applyFilters(
+    rows.filter((r) => !isDenied(r)),
     statusFilter,
     filterLoukou,
     filterGarden,
     query,
   );
+  // Las denegadas están ocultas hasta pulsar su botón. Entonces salen las
+  // primeras, de la más antigua a la más reciente, y solo les afecta la
+  // búsqueda: los demás filtros no tienen sentido para ellas.
+  const visible = showDenied
+    ? [
+        ...applyFilters(deniedRows, "all", false, false, query).sort((a, b) =>
+          deniedRequests[a.user_id].localeCompare(deniedRequests[b.user_id]),
+        ),
+        ...visibleUsers,
+      ]
+    : visibleUsers;
   // Cualquier cambio de búsqueda o de chip vuelve a la página 1.
-  const filtersKey = [query, statusFilter, filterLoukou, filterGarden].join("|");
+  const filtersKey = [query, statusFilter, filterLoukou, filterGarden, showDenied].join("|");
 
   const columns: ColumnDef<UserRow>[] = [
     { header: "Nombre", cell: (r) => r.name },
     {
       header: "Usuario",
-      cell: (r) => <span className="text-white/70">@{r.username}</span>,
+      cell: (r) => (
+        <>
+          <span className="text-white/70">@{r.username}</span>
+          {isDenied(r) && (
+            <span className="block text-xs font-semibold text-red-300">
+              Denegada · solicitud del {formatDeletionDate(new Date(deniedRequests[r.user_id]))}
+            </span>
+          )}
+        </>
+      ),
     },
     {
       header: "Correo",
@@ -388,6 +453,13 @@ export default function UsersAdminList({
             active={filterGarden}
             onClick={() => setFilterGarden((v) => !v)}
           />
+          {deniedRows.length > 0 && (
+            <FilterChip
+              label={`${showDenied ? "Ocultar" : "Ver"} denegadas (${deniedRows.length})`}
+              active={showDenied}
+              onClick={() => setShowDenied((v) => !v)}
+            />
+          )}
         </div>
         <StaffSearchBar
           value={query}
@@ -434,6 +506,16 @@ export default function UsersAdminList({
                 <Power size={16} strokeWidth={2} />
               )}
             </button>
+            {!row.is_superuser && (
+              <button
+                type="button"
+                title="Registrar solicitud de borrado de datos"
+                onClick={() => setDeletionUser(row)}
+                className="p-1.5 rounded-lg text-white/50 hover:text-red-400 hover:bg-red-400/10 transition-colors cursor-pointer"
+              >
+                <UserX size={16} strokeWidth={2} />
+              </button>
+            )}
           </RowActions>
         )}
         emptyMessage="Ningún usuario coincide con la búsqueda o los filtros."
@@ -445,6 +527,9 @@ export default function UsersAdminList({
           onClose={() => setCredUser(null)}
           onSaved={(uid, flags) => updateRow(uid, flags)}
         />
+      )}
+      {deletionUser && (
+        <RegisterDeletionPopup user={deletionUser} onClose={() => setDeletionUser(null)} />
       )}
       {powerUser && (
         <PowerPopup

@@ -4,7 +4,8 @@ import { useState } from "react";
 import { AtSign, Eye, EyeClosed } from "lucide-react";
 import AuroraField from "@/components/ui/AuroraField";
 import CornerButton from "@/components/ui/CornerButton";
-import { supabase } from "@/lib/supabase/client";
+import { safeRedirect } from "@/lib/safeRedirect";
+import { loginAction } from "./loginActions";
 
 export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -20,52 +21,16 @@ export default function LoginForm() {
     const identifier = String(formData.get("identifier") ?? "").trim();
     const password = String(formData.get("password") ?? "");
 
-    let email = identifier;
-
-    // Si no parece un email, lo tratamos como username y resolvemos el email asociado
-    if (!identifier.includes("@")) {
-      const { data: lookup, error: lookupError } = await supabase.rpc(
-        "email_for_username",
-        { username_to_check: identifier }
-      );
-
-      if (lookupError || !lookup) {
-        setError("Email o contraseña incorrectos");
-        setLoading(false);
-        return;
-      }
-
-      email = lookup;
-    }
-
-    const { data: { user: signedInUser }, error: signInError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (signInError || !signedInUser) {
-      setError("Email o contraseña incorrectos");
+    const result = await loginAction(identifier, password);
+    if (!result.ok) {
+      setError(result.error);
       setLoading(false);
       return;
     }
 
-    // Block deactivated accounts before completing the login
-    const { data: creds } = await supabase
-      .from("credentials")
-      .select("is_active")
-      .eq("user_id", signedInUser.id)
-      .maybeSingle();
-
-    if (!creds?.is_active) {
-      await supabase.auth.signOut();
-      setError("Email o contraseña incorrectos");
-      setLoading(false);
-      return;
-    }
-
+    // Navegación completa para que toda la app arranque con la sesión nueva.
     const params = new URLSearchParams(window.location.search);
-    const redirect = params.get("redirect") ?? "/";
-    window.location.href = redirect;
+    window.location.href = safeRedirect(params.get("redirect"), window.location.origin);
   };
 
   return (

@@ -24,6 +24,16 @@ export function createSupabaseAdminClient() {
   });
 }
 
+/**
+ * Cliente anónimo sin cookies: comprueba unas credenciales en el servidor
+ * sin iniciar sesión en el navegador.
+ */
+export function createSupabaseStatelessClient() {
+  return createClient(supabaseUrl!, supabaseAnonKey!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
 

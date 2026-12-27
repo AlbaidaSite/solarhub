@@ -6,6 +6,7 @@ import { LogOut, Pencil, UserCog } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getStorageUrl, DEFAULT_AVATAR_PATH } from "@/lib/supabase/storage";
 import { getUpcomingLikedEventsAction } from "@/app/(app)/eventos/actions";
+import PendingBadge from "@/components/ui/PendingBadge";
 import ProfilePanels from "./components/ProfilePanels";
 import ProfileAvatar from "./components/ProfileAvatar";
 import { getProfileHistoryAction, logoutAction } from "./actions";
@@ -25,18 +26,21 @@ export default async function PerfilPage() {
     redirect("/login");
   }
 
-  const [profileRes, isStaffRes, upcomingEvents, history] = await Promise.all([
+  const [profileRes, isStaffRes, deletionsRes, upcomingEvents, history] = await Promise.all([
     supabase
       .from("profile")
       .select("username, name, profile_img")
       .eq("id", user.id)
       .single(),
     supabase.rpc("is_staff"),
+    // Vacía si no es staff.
+    supabase.rpc("get_pending_deletions_staff"),
     getUpcomingLikedEventsAction(),
     getProfileHistoryAction(),
   ]);
   const profile = profileRes.data;
   const isStaff = Boolean(isStaffRes.data);
+  const deletionCount = isStaff ? (deletionsRes.data?.length ?? 0) : 0;
 
   const avatarUrl = getStorageUrl(profile?.profile_img || DEFAULT_AVATAR_PATH);
 
@@ -58,12 +62,17 @@ export default async function PerfilPage() {
         {isStaff && (
           <Link
             href="/staff"
-            aria-label="Panel de staff"
             title="Panel de staff"
+            aria-label={
+              deletionCount > 0
+                ? `Panel de staff, ${deletionCount} solicitudes de borrado pendientes`
+                : "Panel de staff"
+            }
             className="inline-flex items-center gap-2 px-3 py-2 rounded-full text-white/70 hover:text-amber-300 hover:bg-white/5 transition-colors"
           >
             <UserCog size={22} strokeWidth={2.5} />
             <span className="hidden nav:block text-base font-bold">Staff</span>
+            <PendingBadge count={deletionCount} label="solicitudes de borrado pendientes" />
           </Link>
         )}
       </div>
